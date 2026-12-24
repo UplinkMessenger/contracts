@@ -1,4 +1,4 @@
-# Stardust's two contracts (docs/stardust_token.md). OpenZeppelin comes from npm: `npm ci`, then `forge test`.
+# Uplink's contracts (README.md). OpenZeppelin comes from npm: `npm ci`, then `forge test`.
 [profile.default]
 src = "src"
 test = "test"

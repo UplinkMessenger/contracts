@@ -1,8 +1,8 @@
 {
-  "name": "uplink-stardust-contracts",
+  "name": "uplink-contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "Stardust as a token: the ERC-20 and the bridge that mints against the Uplink relay's EIP-712 vouchers (docs/stardust_token.md).",
+  "description": "Stardust as a token: the ERC-20 and the bridge that mints against the Uplink relay's EIP-712 vouchers and the contracts for paid circles, usernames and relay proofs.",
   "license": "MIT",
   "scripts": {
     "build": "forge build",

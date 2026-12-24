@@ -1,9 +1,13 @@
-# Stardust's contracts
+# Uplink's contracts
 
-The token and the bridge that let free Stardust leave the Uplink app as tokens and come back. The design, and why it
-is built this way, is in [docs/stardust_token.md](../../docs/stardust_token.md).
+The Solidity contracts [Uplink](https://github.com/UplinkMessenger/Uplink) uses on Monad: the Stardust token and its
+bridge, paid circles, usernames and relay proofs. The design, and why it is built this way, is in the app's
+[docs/stardust_token.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/stardust_token.md).
 
-> **Compiled, tested and on Monad's testnet; reviewed in-house, not audited.** `forge test` passes (66 tests, 23 of them CirclePass's, Foundry
+Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's repository unless they say otherwise.
+"The relay" is [UplinkMessenger/relay](https://github.com/UplinkMessenger/relay).
+
+> **Compiled, tested and on Monad's testnet; reviewed in-house, not audited.** `forge test` passes (193 tests, Foundry
 > 1.10.1, solc 0.8.24, OpenZeppelin 5.1.0). Have them audited by someone else before mainnet. The testnet addresses are
 > in `lib/stardust/stardust_chain.dart`; a relay uses them only with its `GHOST_STARDUST_*` settings.
 
@@ -13,19 +17,24 @@ is built this way, is in [docs/stardust_token.md](../../docs/stardust_token.md).
 | `src/StardustBridge.sol` | Mints against the relay's EIP-712 vouchers: one claim per voucher id, before its deadline, within a per-claim limit and a mint budget that refills at the daily cap. Pausable. `statusOf(id)` says open, claimed or cancelled. |
 | `src/CirclePass.sol` | Paid circles (docs/paid_circles.md): a circle owner's terms; access bought for a number of days or for life, paid straight to the owner less Uplink's fee (5%, at most 10%); a balance for posts, paid out only against the member's own signed receipts and given back after a week's notice. Testnet: `0xA42dd249d9744c80C6354B27045BBae2b0662Cb5`. |
 | `test/Stardust.t.sol`, `test/StardustBridge.t.sol`, `test/CirclePass.t.sol` | Foundry tests. |
-| `src/RelayProofs.sol` | Relay proofs (GMFB-160, [docs/relay_proofs.md](../../docs/relay_proofs.md)): watchers' signed daily roots of what they saw of claimed relays, and the root of the day's relay rewards, posted once a day by the keeper; views to prove an observation, a payout and how many watchers saw a relay up. Not deployed. |
+| `src/RelayProofs.sol` | Relay proofs (GMFB-160, [docs/relay_proofs.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/relay_proofs.md)): watchers' signed daily roots of what they saw of claimed relays, and the root of the day's relay rewards, posted once a day by the keeper; views to prove an observation, a payout and how many watchers saw a relay up. Not deployed. |
 | `test/RelayProofs.t.sol` | Its tests (17), the first held to a post the relay's own code made. |
 | `test/Vm.sol` | The few Foundry cheatcodes the tests use, and their asserts (forge-std is not vendored). |
 | `script/Deploy.s.sol` | Deploys both, names the bridge the token's minter, and checks them. |
 | `script/DeployCirclePass.s.sol` | Deploys the CirclePass on the token already deployed, and checks it. |
 | `deployments/` | What was deployed where: addresses, block, transactions, roles. |
 
+## Who uses this repository
+
+The app keeps a copy of `deployments/monad-testnet.json` and of each bridge's EIP-712 name and version as test fixtures
+(`test/fixtures/contracts/` there), with the commit they came from. After a deployment, or a change to a bridge's
+domain, run `node tool/contracts-fixture.mjs <this checkout>` in the app and commit what it writes.
+
 ## Running the tests
 
 With [Foundry](https://book.getfoundry.sh) and Node installed:
 
 ```sh
-cd contracts/stardust
 npm ci        # OpenZeppelin Contracts 5.1, into node_modules (ignored)
 forge test -vvv
 ```
@@ -174,7 +183,7 @@ A username's hash (`sha256("ghost-name v1|<name>")`, the relay's) mapped to the 
 that key's own signature, checked with Monad's P256VERIFY precompile (0x100) through OpenZeppelin's `P256`. The relay's
 payer key is the registrar, sending claims (a name held 7 days) and moves (the app's `ghost-move v1` statement). Anyone
 may send a holder's signed release. The owner can take a name back only 7 days after announcing it on the chain. The
-design is in [docs/onchain_usernames.md](../../docs/onchain_usernames.md).
+design is in [docs/onchain_usernames.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/onchain_usernames.md).
 
 | File | What |
 | --- | --- |
