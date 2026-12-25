@@ -2,7 +2,7 @@
 
 The Solidity contracts [Uplink](https://github.com/UplinkMessenger/Uplink) uses on Monad: the Stardust token and its
 bridge, paid circles, usernames and relay proofs. The design, and why it is built this way, is in the app's
-[docs/stardust_token.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/stardust_token.md).
+[docs/payments/stardust-token.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/payments/stardust-token.md).
 
 Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's repository unless they say otherwise.
 "The relay" is [UplinkMessenger/relay](https://github.com/UplinkMessenger/relay).
@@ -15,9 +15,9 @@ Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's 
 | --- | --- |
 | `src/Stardust.sol` | The token: ERC-20, 18 decimals, capped, no permits, minted only by its one `minter` (the bridge); a new minter waits a week. `sendToApp(code, amount)` burns whole tokens for the app to credit. |
 | `src/StardustBridge.sol` | Mints against the relay's EIP-712 vouchers: one claim per voucher id, before its deadline, within a per-claim limit and a mint budget that refills at the daily cap. Pausable. `statusOf(id)` says open, claimed or cancelled. |
-| `src/CirclePass.sol` | Paid circles (docs/paid_circles.md): a circle owner's terms; access bought for a number of days or for life, paid straight to the owner less Uplink's fee (5%, at most 10%); a balance for posts, paid out only against the member's own signed receipts and given back after a week's notice. Testnet: `0xA42dd249d9744c80C6354B27045BBae2b0662Cb5`. |
+| `src/CirclePass.sol` | Paid circles (docs/payments/paid-circles.md): a circle owner's terms; access bought for a number of days or for life, paid straight to the owner less Uplink's fee (5%, at most 10%); a balance for posts, paid out only against the member's own signed receipts and given back after a week's notice. Testnet: `0xA42dd249d9744c80C6354B27045BBae2b0662Cb5`. |
 | `test/Stardust.t.sol`, `test/StardustBridge.t.sol`, `test/CirclePass.t.sol` | Foundry tests. |
-| `src/RelayProofs.sol` | Relay proofs (GMFB-160, [docs/relay_proofs.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/relay_proofs.md)): watchers' signed daily roots of what they saw of claimed relays, and the root of the day's relay rewards, posted once a day by the keeper; views to prove an observation, a payout and how many watchers saw a relay up. Not deployed. |
+| `src/RelayProofs.sol` | Relay proofs (GMFB-160, [docs/payments/relay-proofs.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/payments/relay-proofs.md)): watchers' signed daily roots of what they saw of claimed relays, and the root of the day's relay rewards, posted once a day by the keeper; views to prove an observation, a payout and how many watchers saw a relay up. Not deployed. |
 | `test/RelayProofs.t.sol` | Its tests (17), the first held to a post the relay's own code made. |
 | `test/Vm.sol` | The few Foundry cheatcodes the tests use, and their asserts (forge-std is not vendored). |
 | `script/Deploy.s.sol` | Deploys both, names the bridge the token's minter, and checks them. |
@@ -28,7 +28,7 @@ Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's 
 
 The app keeps a copy of `deployments/monad-testnet.json` and of each bridge's EIP-712 name and version as test fixtures
 (`test/fixtures/contracts/` there), with the commit they came from. After a deployment, or a change to a bridge's
-domain, run `node tool/contracts-fixture.mjs <this checkout>` in the app and commit what it writes.
+domain, run `node tool/vectors/contracts-fixture.mjs <this checkout>` in the app and commit what it writes.
 
 ## Running the tests
 
@@ -183,7 +183,7 @@ A username's hash (`sha256("ghost-name v1|<name>")`, the relay's) mapped to the 
 that key's own signature, checked with Monad's P256VERIFY precompile (0x100) through OpenZeppelin's `P256`. The relay's
 payer key is the registrar, sending claims (a name held 7 days) and moves (the app's `ghost-move v1` statement). Anyone
 may send a holder's signed release. The owner can take a name back only 7 days after announcing it on the chain. The
-design is in [docs/onchain_usernames.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/onchain_usernames.md).
+design is in [docs/payments/onchain-usernames.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/payments/onchain-usernames.md).
 
 | File | What |
 | --- | --- |
