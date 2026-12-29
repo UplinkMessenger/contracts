@@ -225,11 +225,16 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         payable
         nonReentrant
     {
-        _checkout(nameKey, currency, price, deadline, signature);
+        _checkPublicMint();
+        _checkout(
+            nameKey, currency, price, deadline, signature, mintDigest(nameKey, msg.sender, currency, price, deadline)
+        );
     }
 
-    /// @notice A holder upgrading a free on-chain record can submit the usual signed UplinkNames
-    /// release in the same transaction. If payment or mint fails the release rolls back too.
+    function _checkPublicMint() internal view virtual {}
+
+    /// @notice Upgrade a free record with the identity holder's signed approval in the same transaction.
+    /// The preview and mainnet directories use different authorizations.
     function upgrade(
         bytes32 nameKey,
         address currency,
@@ -241,13 +246,26 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         bytes32 r,
         bytes32 s
     ) external payable nonReentrant {
-        directory.release(nameKey, y, releaseDeadline, r, s);
-        _checkout(nameKey, currency, price, deadline, signature);
+        bytes32 digest = mintDigest(nameKey, msg.sender, currency, price, deadline);
+        _consumeUpgrade(nameKey, digest, deadline, y, releaseDeadline, r, s);
+        _checkout(nameKey, currency, price, deadline, signature, digest);
     }
 
-    function _checkout(bytes32 nameKey, address currency, uint256 price, uint64 deadline, bytes calldata signature)
-        private
+    function _consumeUpgrade(bytes32 nameKey, bytes32, uint64, bytes32 y, uint64 deadline, bytes32 r, bytes32 s)
+        internal
+        virtual
     {
+        directory.release(nameKey, y, deadline, r, s);
+    }
+
+    function _checkout(
+        bytes32 nameKey,
+        address currency,
+        uint256 price,
+        uint64 deadline,
+        bytes calldata signature,
+        bytes32 digest
+    ) internal {
         _requireOpen(nameKey);
         if (signer == address(0)) revert Inactive();
         if (nameKey == bytes32(0) || protectedName[nameKey] || _ownerOf(uint256(nameKey)) != address(0)) {
@@ -255,7 +273,6 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         }
         _checkDeadline(deadline, MAX_CHECKOUT);
         _checkMintTerms(currency, price);
-        bytes32 digest = mintDigest(nameKey, msg.sender, currency, price, deadline);
         if (!SignatureChecker.isValidSignatureNow(signer, digest, signature)) revert BadSignature();
 
         ++mintNonce[nameKey];

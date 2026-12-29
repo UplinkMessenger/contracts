@@ -4,8 +4,13 @@ pragma solidity ^0.8.24;
 import {UplinkCollectibles} from "../src/UplinkCollectibles.sol";
 import {UplinkCollectiblesMainnet} from "../src/UplinkCollectiblesMainnet.sol";
 import {UplinkNames} from "../src/UplinkNames.sol";
+import {UplinkNamesMainnet} from "../src/UplinkNamesMainnet.sol";
 import {TestDollars, CollectiblesVm} from "./UplinkCollectibles.t.sol";
 import {TestBase} from "./Vm.sol";
+
+interface FixtureVm {
+    function store(address account, bytes32 slot, bytes32 value) external;
+}
 
 /// @notice Offline chain-id simulation only. No RPC, external signer or fork.
 contract UplinkCollectiblesMainnetTest is TestBase {
@@ -22,7 +27,8 @@ contract UplinkCollectiblesMainnetTest is TestBase {
     uint256 private constant ID = uint256(KEY);
     uint256 private constant PRICE = 1 ether;
 
-    UplinkNames private directory;
+    bytes16 private constant HOLDER = 0x5baff89de7de5c1d7b6193a1567ceeeb;
+    UplinkNamesMainnet private directory;
     UplinkCollectiblesMainnet private market;
     address private payer;
 
@@ -30,11 +36,11 @@ contract UplinkCollectiblesMainnetTest is TestBase {
 
     function setUp() public {
         vm.chainId(143);
-        vm.warp(END - 10 minutes);
+        vm.warp(END - 10 minutes - 90 days);
         extra.etch(USDC, address(new TestDollars()).code);
         extra.etch(TEST_USDC, address(new TestDollars()).code);
         payer = vm.addr(2);
-        directory = new UplinkNames(address(this), GUARDIAN);
+        directory = new UplinkNamesMainnet(address(this), GUARDIAN);
         market = new UplinkCollectiblesMainnet(directory, payer, TREASURY);
         extra.deal(BUYER, 10 ether);
         extra.deal(OTHER, 10 ether);
@@ -45,9 +51,14 @@ contract UplinkCollectiblesMainnetTest is TestBase {
         return abi.encodePacked(r, s, v);
     }
 
-    function _enable() private {
+    function _activate() private {
         directory.setRegistrar(address(market));
         market.activate();
+    }
+
+    function _enable() private {
+        _activate();
+        vm.warp(END - 10 minutes);
     }
 
     function _mint() private {
@@ -60,9 +71,9 @@ contract UplinkCollectiblesMainnetTest is TestBase {
         address shared = 0x5FbDB2315678afecb367f032d93F642f64180aa3;
         extra.etch(shared, address(market).code);
         market = UplinkCollectiblesMainnet(shared);
-        vm.warp(END - 10 minutes - 7 days);
+        vm.warp(END - 10 minutes - 90 days - 7 days);
         market.setSigner(payer);
-        vm.warp(END - 10 minutes);
+        vm.warp(END - 10 minutes - 90 days);
         market.acceptSigner();
         _enable();
         assertEq(
@@ -76,6 +87,231 @@ contract UplinkCollectiblesMainnetTest is TestBase {
             0x76c964b5638a22589b717b0dc70751bc07e6b0ccbf4eaeede455195b88c8d5a1,
             "mainnet binding"
         );
+    }
+
+    function _claim() private returns (bytes32 y) {
+        (uint256 px, uint256 py) = vm.publicKeyP256(1);
+        y = bytes32(py);
+        bytes memory request = directory.signedBytes(1, KEY, 3, bytes32(px), directory.nonceOf(HOLDER), END);
+        (bytes32 r, bytes32 s) = vm.signP256(1, sha256(request));
+        vm.prank(payer);
+        market.claim(KEY, bytes32(px), y, END, r, s);
+    }
+
+    function _holderVoucher(bytes32 key, bytes16 holder) private view returns (bytes memory) {
+        bytes32 digest = market.holderMintDigest(key, holder, BUYER, MON, PRICE, END);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(2, digest);
+        return abi.encodePacked(r, s, v);
+    }
+
+    function _authorize() private view returns (bytes32 r, bytes32 s) {
+        bytes32 digest = market.mintDigest(KEY, BUYER, MON, PRICE, END);
+        return vm.signP256(1, sha256(directory.upgradeBytes(KEY, BUYER, digest, END)));
+    }
+
+    function _prepare() private returns (bytes32 y) {
+        vm.warp(END - 10 minutes);
+        directory.setRegistrar(address(market));
+        y = _claim();
+        market.activate();
+    }
+
+    function test_sharedHolderAndUpgradeVectors() public {
+        // The Rust vectors use fixed addresses on a local EVM. Install real runtime code
+        // and initialize the directory's Ownable slot for this isolated fixture.
+        address names = 0x1111111111111111111111111111111111111111;
+        address shared = 0x5FbDB2315678afecb367f032d93F642f64180aa3;
+        extra.etch(names, address(directory).code);
+        FixtureVm(address(vm)).store(names, bytes32(0), bytes32(uint256(uint160(address(this)))));
+        directory = UplinkNamesMainnet(names);
+        directory.setGuardian(GUARDIAN);
+        market = new UplinkCollectiblesMainnet(directory, payer, TREASURY);
+        extra.etch(shared, address(market).code);
+        market = UplinkCollectiblesMainnet(shared);
+        market.setSigner(payer);
+        vm.warp(block.timestamp + 7 days);
+        market.acceptSigner();
+        assertEq(
+            market.holderMintDigest(KEY, HOLDER, BUYER, MON, PRICE, END),
+            0x6339ca383362635a13f231a27f5149c01b63f360af5c7b623bdf0351460cc3e1,
+            "HolderMint"
+        );
+        _prepare();
+        bytes32 digest = market.mintDigest(KEY, BUYER, MON, PRICE, END);
+        assertEq(digest, 0xbb5a0dd69e33651ce1dce99a06a63c84210c7db47424abd38c8761ea1c4dcac9, "Mint");
+        bytes memory message = directory.upgradeBytes(KEY, BUYER, digest, END);
+        assertEq(message.length, 235, "packed length");
+        assertEq(sha256(message), 0x5386db4d9b6afee32265aef33413cc6bd95822577aaec7708d52b91daf69c5ab, "P256 upgrade");
+    }
+
+    function test_mainnetOnlyDirectoryAndAdapter() public {
+        UplinkNames legacy = new UplinkNames(address(this), GUARDIAN);
+        vm.expectRevert(UplinkCollectibles.BadConfiguration.selector);
+        new UplinkCollectiblesMainnet(legacy, payer, TREASURY);
+        vm.expectRevert(UplinkNamesMainnet.BadConfiguration.selector);
+        new UplinkNamesMainnet(BUYER, GUARDIAN);
+        vm.expectRevert(UplinkNamesMainnet.BadConfiguration.selector);
+        new UplinkNamesMainnet(address(this), address(this));
+        vm.chainId(10143);
+        vm.expectRevert(UplinkNamesMainnet.BadConfiguration.selector);
+        new UplinkNamesMainnet(address(this), GUARDIAN);
+    }
+
+    function test_priorityIsExactlyNinetyDaysFromActivation() public {
+        assertEq(market.priorityStartsAt(), 0, "no start");
+        assertEq(market.priorityEndsAt(), 0, "no end");
+        vm.warp(END - 9 minutes - 90 days);
+        _activate();
+        assertEq(market.priorityStartsAt(), block.timestamp, "activation");
+        uint256 end = market.priorityEndsAt();
+        assertEq(end, block.timestamp + 90 days, "90 days");
+        vm.warp(end - 1);
+        bytes memory voucher = _sig(MON, PRICE);
+        vm.expectRevert(UplinkCollectibles.Unavailable.selector);
+        vm.prank(BUYER);
+        market.mint{value: PRICE}(KEY, MON, PRICE, END, voucher);
+        assertEq(market.mintNonce(KEY), 0, "not consumed");
+        vm.warp(end);
+        _mint();
+        assertEq(market.ownerOf(ID), BUYER, "first public second");
+    }
+
+    function test_priorityApprovesExistingRelayHolderInOneCheckout() public {
+        vm.warp(END - 10 minutes);
+        _activate();
+        bytes memory voucher = _holderVoucher(KEY, HOLDER);
+        vm.prank(BUYER);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, voucher);
+        assertEq(market.ownerOf(ID), BUYER, "recipient");
+        assertEq(TREASURY.balance, PRICE, "one MON");
+        assertEq(market.mintNonce(KEY), 1, "one checkout");
+        assertEq(directory.nonceOf(HOLDER), 0, "no directory transaction");
+        (, bytes16 bound,,,,,,) = market.lookup(KEY);
+        assertEq(bytes32(bound), 0, "no implicit binding");
+        vm.expectRevert(UplinkCollectibles.Unavailable.selector);
+        vm.prank(BUYER);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, voucher);
+    }
+
+    function test_holderMintSharesCancellationAndRejectsOtherPurposes() public {
+        vm.warp(END - 10 minutes);
+        _activate();
+        bytes memory voucher = _holderVoucher(KEY, HOLDER);
+        bytes memory plain = _sig(MON, PRICE);
+        vm.prank(OTHER);
+        vm.expectRevert(UplinkCollectibles.BadSignature.selector);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, voucher);
+        vm.startPrank(BUYER);
+        vm.expectRevert(UplinkCollectibles.BadSignature.selector);
+        market.holderMint{value: PRICE}(KEY, bytes16(uint128(7)), MON, PRICE, END, voucher);
+        vm.expectRevert(UplinkCollectibles.BadSignature.selector);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, plain);
+        vm.expectRevert(UplinkCollectibles.Unavailable.selector);
+        market.holderMint{value: PRICE}(KEY, bytes16(0), MON, PRICE, END, voucher);
+        vm.expectRevert(UplinkCollectibles.BadPayment.selector);
+        market.holderMint{value: PRICE - 1}(KEY, HOLDER, MON, PRICE, END, voucher);
+        vm.stopPrank();
+        assertEq(market.mintNonce(KEY), 0, "nothing consumed");
+        market.voidMint(KEY);
+        vm.prank(BUYER);
+        vm.expectRevert(UplinkCollectibles.BadSignature.selector);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, voucher);
+        bytes memory renewed = _holderVoucher(KEY, HOLDER);
+        vm.warp(END);
+        vm.prank(BUYER);
+        vm.expectRevert(UplinkCollectibles.BadDeadline.selector);
+        market.holderMint{value: PRICE}(KEY, HOLDER, MON, PRICE, END, renewed);
+    }
+
+    function test_holderVoucherCannotMintProtectedOrRegisteredNames() public {
+        _prepare();
+        bytes32[3] memory keys = [sha256("ghost-name v1|matt"), sha256("ghost-name v1|support"), KEY];
+        for (uint256 i; i < keys.length; ++i) {
+            bytes memory voucher = _holderVoucher(keys[i], HOLDER);
+            vm.prank(BUYER);
+            vm.expectRevert(UplinkCollectibles.Unavailable.selector);
+            market.holderMint{value: PRICE}(keys[i], HOLDER, MON, PRICE, END, voucher);
+        }
+        assertEq(directory.nameOf(HOLDER), KEY, "preserve holder");
+        vm.warp(market.priorityEndsAt());
+        assertEq(directory.nameOf(HOLDER), KEY, "no sweep");
+    }
+
+    function test_upgradeRequiresBothAuthorizationsAndExactPayment() public {
+        bytes32 y = _prepare();
+        (bytes32 r, bytes32 s) = _authorize();
+        bytes memory voucher = _sig(MON, PRICE);
+        vm.startPrank(BUYER);
+        vm.expectRevert(UplinkCollectibles.BadPayment.selector);
+        market.upgrade{value: PRICE - 1}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        vm.expectRevert(UplinkCollectibles.BadSignature.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, hex"01", y, END, r, s);
+        vm.expectRevert(UplinkCollectibles.BadDeadline.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END - 1, r, s);
+        vm.stopPrank();
+        assertEq(directory.nameOf(HOLDER), KEY, "keep name");
+        assertEq(directory.nonceOf(HOLDER), 1, "keep approval");
+        assertEq(market.mintNonce(KEY), 1, "keep voucher");
+        assertEq(TREASURY.balance, 0, "not charged");
+        vm.prank(BUYER);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        assertEq(directory.nameOf(HOLDER), 0, "free record upgraded");
+        assertEq(directory.nonceOf(HOLDER), 2, "used approval");
+        assertEq(market.mintNonce(KEY), 2, "used checkout");
+        assertEq(market.ownerOf(ID), BUYER, "recipient");
+        assertEq(TREASURY.balance, PRICE, "one MON");
+        assertTrue(!directory.retired(HOLDER), "identity intact");
+    }
+
+    function test_distinctIdentityApprovalsAndDirectFreeRelease() public {
+        bytes32 y = _prepare();
+        (bytes32 r, bytes32 s) = _authorize();
+        vm.expectRevert(UplinkNames.BadSignature.selector);
+        directory.release(KEY, y, END, r, s);
+        bytes32 digest = market.mintDigest(KEY, BUYER, MON, PRICE, END);
+        vm.expectRevert(abi.encodeWithSelector(UplinkNames.NotRegistrar.selector, BUYER));
+        vm.prank(BUYER);
+        directory.consumeUpgrade(KEY, y, BUYER, digest, END, r, s);
+        (uint256 x,) = vm.publicKeyP256(1);
+        (r, s) = vm.signP256(1, sha256(directory.signedBytes(2, KEY, 3, bytes32(x), 1, END)));
+        bytes memory voucher = _sig(MON, PRICE);
+        vm.prank(BUYER);
+        vm.expectRevert(UplinkNames.BadSignature.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        vm.prank(OTHER);
+        directory.release(KEY, y, END, r, s);
+        assertEq(directory.nameOf(HOLDER), 0, "free release");
+        assertEq(TREASURY.balance, 0, "no fee");
+    }
+
+    function test_upgradeAuthorizationIsSpecificToBuyerAndCheckout() public {
+        bytes32 y = _prepare();
+        (bytes32 r, bytes32 s) = _authorize();
+        bytes memory voucher = _sig(MON, PRICE);
+        vm.prank(OTHER);
+        vm.expectRevert(UplinkNames.BadSignature.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        market.voidMint(KEY);
+        bytes memory next = _sig(MON, PRICE);
+        vm.prank(BUYER);
+        vm.expectRevert(UplinkNames.BadSignature.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, next, y, END, r, s);
+        assertEq(directory.nameOf(HOLDER), KEY, "name unchanged");
+    }
+
+    function test_postActivationClaimMustWaitUntilPublicWindow() public {
+        _activate();
+        vm.warp(END - 10 minutes - 1);
+        bytes32 y = _claim();
+        (bytes32 r, bytes32 s) = _authorize();
+        bytes memory voucher = _sig(MON, PRICE);
+        vm.prank(BUYER);
+        vm.expectRevert(UplinkCollectibles.Unavailable.selector);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        vm.warp(market.priorityEndsAt());
+        vm.prank(BUYER);
+        market.upgrade{value: PRICE}(KEY, MON, PRICE, END, voucher, y, END, r, s);
+        assertEq(market.ownerOf(ID), BUYER, "after priority");
     }
 
     function test_mainnetAndTestnetContractsCannotSwapNetworks() public {

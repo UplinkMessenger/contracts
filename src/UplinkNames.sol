@@ -326,7 +326,7 @@ contract UplinkNames is Ownable2Step, Pausable {
 
     // --- inside -----------------------------------------------------------------------------------------------------
 
-    function _drop(bytes32 nameKey, bytes16 id) private {
+    function _drop(bytes32 nameKey, bytes16 id) internal {
         delete _records[nameKey];
         delete nameOf[id];
         delete revokeAt[nameKey];
@@ -334,7 +334,7 @@ contract UplinkNames is Ownable2Step, Pausable {
     }
 
     /// The compressed key's first byte for (x, y), which must be a point on P-256.
-    function _prefix(bytes32 x, bytes32 y) private pure returns (uint8) {
+    function _prefix(bytes32 x, bytes32 y) internal pure returns (uint8) {
         if (!P256.isValidPublicKey(x, y)) revert BadKey();
         return uint256(y) & 1 == 1 ? 3 : 2;
     }
