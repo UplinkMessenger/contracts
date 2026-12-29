@@ -212,12 +212,18 @@ Each launch starts with empty state. The accounts are unlocked to local processe
 
 ## Reserve and check out
 
-**Existing holders get 90 days of priority.** Mainnet activation sets the exact start time. The contract
-disables ordinary `mint` until the first second of `priorityEndsAt()`. During this interval an on-chain
-record must have `since <= priorityStartsAt()` to upgrade. Relay-only holders use the distinct holder
-voucher below. The registrar authenticates the existing holder against the eligibility snapshot and
-requires their consent and control of the destination wallet. No automatic release, conversion or sweep
-occurs at expiry. Recheck both registries for every later mint. A held name stays protected.
+**Wallet-only public minting opens after 90 days.** Mainnet activation sets the start time. The contract
+disables ordinary `mint` until `priorityEndsAt()`. During this interval an on-chain
+record must have `since <= priorityStartsAt()` to upgrade. Original relay holders keep their exclusive
+upgrade rights, including after the window ends. There is no automatic release or sweep.
+
+**Uplink issuer policy from December 29, 2026.** The account-bound `holderMint` path also accepts a live
+secondary claim for an unoccupied spelling. This expands the original relay-only eligibility policy described
+in the deployment source. The issuer verifies a genuine signed-in account, a fresh ten-minute claim, the
+absence of conflicting records in both registries and the buyer wallet. It never writes a historical claim.
+No exception applies to reserved, privileged, previously issued or occupied names. A hold confers no
+directory rights. Registration costs 1 MON plus gas. Linking a name and choosing which linked spelling
+to display are separate actions. The choice has no effect on who holds a username.
 
 The relay validates the canonical spelling, reserved and privileged names, current holder, wallet challenge and
 exclusive ten-minute hold. Free claims, checkout and cancellation must use the same authoritative directory.
@@ -238,7 +244,7 @@ Never issue two vouchers for one hold to different buyers. Keep the name blocked
   `HolderMint(bytes32 nameKey,bytes16 holder,address buyer,address currency,uint256 price,uint256 nonce,uint64 deadline)`.
   Call `holderMint(nameKey,holder,currency,price,deadline,signature)` with 1 MON. The 16-byte holder ID
   is public in transaction data. Explain that link before requesting approval. Verify the account, its
-  existing registration, protected names, identity status and buyer in the issuer. The issuer is responsible
+  original registration or live secondary claim, protected names, identity status and buyer in the issuer. The issuer is responsible
   for eligibility where no on-chain record exists. Read `holderMintDigest` to cross-check a voucher.
 - For a mainnet record in UplinkNamesMainnet, use a standard Mint voucher and a separate identity approval.
   Read `upgradeBytes(nameKey,buyer,mintDigest,deadline)` from the directory. The identity signs the SHA-256
