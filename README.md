@@ -26,9 +26,10 @@ Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's 
 
 ## Collectible username prototype
 
-[Uplink Collectibles](COLLECTIBLES.md) adds optional transferable aliases alongside free usernames. This prototype
-runs locally on a disposable Anvil chain. It has no deployment in the manifests. See the guide for the registry adapter,
-checkout signatures, transfers, binding and tests.
+[Uplink Collectibles](COLLECTIBLES.md) adds optional transferable aliases alongside free usernames.
+The [Monad mainnet variant](src/UplinkCollectiblesMainnet.sol) starts disabled. Preview builds use a separate
+testnet variant on a disposable Anvil chain. Neither variant has a public deployment. See the guide for the
+activation checklist, directory integration, checkout signatures and tests.
 
 ## Who uses this repository
 

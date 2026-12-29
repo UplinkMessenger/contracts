@@ -35,8 +35,8 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         keccak256("Mint(bytes32 nameKey,address buyer,address currency,uint256 price,uint256 nonce,uint64 deadline)");
 
     UplinkNames public immutable directory;
-    // Circle's Monad testnet token. Only the addresses in this contract are eligible.
-    address public constant usdc = 0x534b2f3A21130d7a60830c2Df862319e593943A3;
+    // The network and Circle token are fixed by each contract's code, never by caller input.
+    address public immutable usdc;
     address public signer;
     address public pendingSigner;
     uint256 public pendingSignerAt;
@@ -88,17 +88,19 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
 
     /// @param directory_ The existing UplinkNames contract. It remains the source of free-name records.
     /// @param signer_ The relay's names payer key, also authorizing each checkout.
-    /// @param treasury_ Recipient of mint proceeds. Sale proceeds go to the seller.
+    /// @param treasury_ Recipient of mint proceeds and any marketplace fee.
     constructor(UplinkNames directory_, address signer_, address treasury_)
         ERC721("Uplink Collectibles", "UPNAME")
         EIP712("Uplink Collectibles", "1")
     {
+        (uint256 network, address token) = _network();
         if (
-            block.chainid != 10143 || address(directory_).code.length == 0 || signer_ == address(0)
+            block.chainid != network || address(directory_).code.length == 0 || signer_ == address(0)
                 || signer_ == directory_.owner() || signer_ == directory_.guardian() || treasury_ == address(0)
                 || treasury_ == address(this)
         ) revert BadConfiguration();
-        if (usdc.code.length == 0 || IERC20Metadata(usdc).decimals() != 6) revert BadConfiguration();
+        if (token.code.length == 0 || IERC20Metadata(token).decimals() != 6) revert BadConfiguration();
+        usdc = token;
         directory = directory_;
         signer = signer_;
         treasury = treasury_;
@@ -134,6 +136,15 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         }
     }
 
+    function _network() internal pure virtual returns (uint256, address) {
+        return (10143, 0x534b2f3A21130d7a60830c2Df862319e593943A3);
+    }
+
+    function _validSigner(address candidate) internal view virtual returns (bool) {
+        return candidate != address(0) && candidate != address(this) && candidate != directory.owner()
+            && candidate != directory.guardian();
+    }
+
     /// @notice Rotate the relay key without replacing the ERC-721 or disturbing the directory.
     /// Only the directory owner can propose a signer or immediately turn off issuance and forwarding.
     function setSigner(address next) external {
@@ -142,10 +153,7 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
             _replaceSigner(next);
             return;
         }
-        if (
-            next == signer || next == directory.owner() || next == directory.guardian() || next == address(this)
-                || _retiredSigners[next]
-        ) revert BadConfiguration();
+        if (next == signer || !_validSigner(next) || _retiredSigners[next]) revert BadConfiguration();
         pendingSigner = next;
         pendingSignerAt = block.timestamp + 7 days;
         emit SignerProposed(next, pendingSignerAt);
@@ -156,7 +164,7 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         if (next == address(0) || block.timestamp < pendingSignerAt || block.timestamp > pendingSignerAt + 30 days) {
             revert BadDeadline();
         }
-        if (next == directory.owner() || next == directory.guardian()) revert BadConfiguration();
+        if (!_validSigner(next)) revert BadConfiguration();
         _replaceSigner(next);
     }
 
@@ -169,7 +177,7 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
     }
 
     /// @notice A pending registrar change freezes issuance and trading before the handover.
-    function active() public view returns (bool) {
+    function active() public view virtual returns (bool) {
         return
             directory.registrar() == address(this) && directory.pendingRegistrar() == address(0) && !directory.paused();
     }
@@ -177,7 +185,7 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
     /// @notice Called by the usual names payer. The identity still signs for UplinkNames, which verifies
     /// and stores the claim as before. A subsequent release must never revive a previous mint authorization.
     function claim(bytes32 nameKey, bytes32 x, bytes32 y, uint64 deadline, bytes32 r, bytes32 s) external nonReentrant {
-        if (msg.sender != signer || signer == address(0)) revert Unauthorized();
+        if (msg.sender != signer || !_validSigner(signer)) revert Unauthorized();
         if (_ownerOf(uint256(nameKey)) != address(0)) revert Unavailable();
         _voidMint(nameKey);
         directory.claim(nameKey, x, y, deadline, r, s);
@@ -185,7 +193,7 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
 
     /// @notice Existing identity rotation only. An NFT transfer never calls this function.
     function move(UplinkNames.Move calldata statement) external nonReentrant {
-        if (msg.sender != signer || signer == address(0)) revert Unauthorized();
+        if (msg.sender != signer || !_validSigner(signer)) revert Unauthorized();
         directory.move(statement);
     }
 
@@ -246,13 +254,13 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
             revert Unavailable();
         }
         _checkDeadline(deadline, MAX_CHECKOUT);
-        _checkCurrency(currency);
+        _checkMintTerms(currency, price);
         bytes32 digest = mintDigest(nameKey, msg.sender, currency, price, deadline);
         if (!SignatureChecker.isValidSignatureNow(signer, digest, signature)) revert BadSignature();
 
         ++mintNonce[nameKey];
         _safeMint(msg.sender, uint256(nameKey));
-        _pay(treasury, currency, price);
+        _pay(treasury, currency, price, 0);
         emit Minted(nameKey, msg.sender, currency, price);
     }
 
@@ -342,7 +350,8 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
         _onlyHolder(nameKey);
         _requireOpen(nameKey);
         _checkCurrency(currency);
-        if (buyer == msg.sender || buyer == address(this) || price == 0 || block.timestamp >= deadline) {
+        if (buyer == msg.sender || buyer == address(this) || price < _minimumSalePrice() || block.timestamp >= deadline)
+        {
             revert InvalidSale();
         }
         _sales[nameKey] = Listing(buyer, currency, price, deadline);
@@ -369,28 +378,44 @@ contract UplinkCollectibles is ERC721, EIP712, ReentrancyGuard {
             revert InvalidSale();
         }
         _safeTransfer(seller, msg.sender, uint256(nameKey));
-        _pay(seller, currency, price);
+        _settle(nameKey, seller, currency, price);
         emit Sold(nameKey, seller, msg.sender, currency, price, revision);
     }
 
-    function _pay(address recipient, address currency, uint256 price) private {
+    function _minimumSalePrice() internal pure virtual returns (uint256) {
+        return 1;
+    }
+
+    function _settle(bytes32, address seller, address currency, uint256 price) internal virtual {
+        _pay(seller, currency, price, 0);
+    }
+
+    /// @dev Both payments come out of the one approved total. A failed leg rolls back the whole sale.
+    function _pay(address recipient, address currency, uint256 price, uint256 fee) internal {
+        if (msg.value != (currency == address(0) ? price : 0)) revert BadPayment();
+        if (fee != 0) _send(treasury, currency, fee);
+        if (price != 0) _send(recipient, currency, price - fee);
+    }
+
+    function _send(address recipient, address currency, uint256 amount) private {
         if (currency == address(0)) {
-            if (msg.value != price) revert BadPayment();
-            if (price != 0) {
-                (bool ok,) = payable(recipient).call{value: price}("");
-                if (!ok) revert BadPayment();
-            }
+            (bool ok,) = payable(recipient).call{value: amount}("");
+            if (!ok) revert BadPayment();
         } else {
-            if (msg.value != 0) revert BadPayment();
-            if (price == 0) return;
             IERC20 token = IERC20(currency);
             uint256 before = token.balanceOf(recipient);
-            token.safeTransferFrom(msg.sender, recipient, price);
-            if (token.balanceOf(recipient) != before + price) revert BadPayment();
+            token.safeTransferFrom(msg.sender, recipient, amount);
+            // When the treasury buys an alias its own share is a self-transfer.
+            uint256 expected = recipient == msg.sender ? before : before + amount;
+            if (token.balanceOf(recipient) != expected) revert BadPayment();
         }
     }
 
-    function _checkCurrency(address currency) private pure {
+    function _checkMintTerms(address currency, uint256) internal view virtual {
+        _checkCurrency(currency);
+    }
+
+    function _checkCurrency(address currency) private view {
         if (currency != address(0) && currency != usdc) revert UnsupportedCurrency();
     }
 
