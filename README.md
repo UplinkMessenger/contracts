@@ -24,6 +24,12 @@ Paths below that start with `docs/`, `lib/` or `test/vectors/` are in the app's 
 | `script/DeployCirclePass.s.sol` | Deploys the CirclePass on the token already deployed, and checks it. |
 | `deployments/` | What was deployed where: addresses, block, transactions, roles. |
 
+## Collectible username prototype
+
+[Uplink Collectibles](COLLECTIBLES.md) adds optional transferable aliases alongside free usernames. This prototype
+runs locally on a disposable Anvil chain. It has no deployment in the manifests. See the guide for the registry adapter,
+checkout signatures, transfers, binding and tests.
+
 ## Who uses this repository
 
 The app keeps a copy of `deployments/monad-testnet.json` and of each bridge's EIP-712 name and version as test fixtures
