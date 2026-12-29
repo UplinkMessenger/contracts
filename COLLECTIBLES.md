@@ -107,7 +107,7 @@ Each launch starts with empty state. The accounts are unlocked to local processe
 
 ## Reserve and check out
 
-**Existing holders get 365 days of priority.** The registrar enforces this policy off-chain. Record the start
+**Existing holders get 90 days of priority.** The registrar enforces this policy off-chain. Record the start
 and exclusive end of that window, protect the holder's identity and require authenticated holder consent before
 issuing an upgrade voucher. A connected wallet alone cannot take over an existing username. At expiry there is
 no automatic release, conversion or sweep. Recheck the directory and on-chain records before every later mint.
