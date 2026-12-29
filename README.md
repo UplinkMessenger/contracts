@@ -1,5 +1,11 @@
 # Uplink's contracts
 
+## Stardust migration rehearsal
+
+`src/StardustMainnet.sol` imports the finalized v2 balance snapshot once, in its constructor. It requires Monad chain 143 and a deployed owner. `tool/stardust_snapshot.py` verifies all base units against supply. `tool/stardust_plan.py` checks the existing username Safe and signers, builds the pinned artifacts, estimates gas with two providers and describes the two required Safe calls. Both tools are read-only on chain. See `docs/payments/stardust-mainnet.md` in the app for the full migration procedure. This is a staged design pending review and approval.
+
+## Contract history
+
 The Solidity contracts [Uplink](https://github.com/UplinkMessenger/Uplink) uses on Monad: the Stardust token and its
 bridge, paid circles, usernames and relay proofs. The design, and why it is built this way, is in the app's
 [docs/payments/stardust-token.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/payments/stardust-token.md).
