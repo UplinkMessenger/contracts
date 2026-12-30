@@ -7,6 +7,10 @@ review before enabling it. It never replaces the directory registrar.
 See the [batch checkout ABI and receipt guide](docs/BATCH_REGISTRATION.md) and
 [read-only Monad gas rehearsal](docs/BATCH_GAS.md).
 
+The [sponsored Stardust checkout](docs/STARDUST_CHECKOUT.md) is a separate, undeployed
+companion for registration and resale. Its SDUST payments go to the existing treasury
+and sellers. The original collection still charges its native mint fee.
+
 [UplinkCollectibles.sol](src/UplinkCollectibles.sol) implements ERC-721 aliases, paid checkout,
 gifts and direct sales. [UplinkCollectiblesMainnet.sol](src/UplinkCollectiblesMainnet.sol) pins the production
 network and price and adds a separate activation gate. [UplinkNamesMainnet.sol](src/UplinkNamesMainnet.sol)
