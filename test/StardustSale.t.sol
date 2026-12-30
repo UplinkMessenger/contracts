@@ -264,6 +264,252 @@ contract StardustSaleGovernanceTest is SaleFixture {
     }
 }
 
+/// Local rehearsal of the pilot after the reserve allocation reaches the Safe.
+/// Pranking the Safe tests the caller gate, not the multisig's signature process.
+contract StardustSalePilotTest is SaleFixture {
+    address internal constant SAFE = 0x39fe23CbFaB7DF7Df07940749596Dc210BAE6D06;
+    address internal constant EMERGENCY = 0x52f6207eF126F73Cd4cD0D490d7413A99Aff68a8;
+    address internal constant PROCEEDS = 0xBEb2836305Ef8a5D8968200e344C8CC709252A45;
+    uint256 internal constant PILOT = 50_000 ether;
+    bytes32 internal constant ID = 0xb1d50e672f969df7a38c1ab5942fc979f2d3c9a5569942fa451e1659f22dbd77;
+
+    event PilotApproved(uint256 indexed month, bytes32 indexed id, address indexed recipient, uint256 amount);
+
+    function _pilot() internal returns (Sale) {
+        return new Sale(PROCEEDS, 2_000, 2_000_000 ether);
+    }
+
+    function test_pilotFundingCheckoutEmergencyAndReconciliation() public {
+        SaleVm(address(vm)).etch(SAFE, hex"00");
+        dust.setGuardian(EMERGENCY);
+        dust.transfer(SAFE, PILOT);
+        dust.transferOwnership(SAFE);
+        vm.prank(SAFE);
+        dust.acceptOwnership();
+        uint256 supply = dust.totalSupply();
+        sale = _pilot();
+        assertEq(sale.pilotMonth(), 0, "no approval on deploy");
+        assertEq(sale.pilotRemaining(), 0, "no pilot permissions");
+        assertEq(sale.PILOT_ID(), ID, "one global allocation ID");
+        vm.expectEmit(true, true, true, true, address(sale));
+        emit PilotApproved(202701, ID, SAFE, PILOT);
+        vm.prank(SAFE);
+        sale.approvePilot(202701);
+        assertEq(sale.pilotMonth(), 202701, "UTC approval");
+        assertEq(sale.pilotRecipient(), SAFE, "reserve recipient");
+        assertEq(sale.pilotRemaining(), PILOT, "one allocation");
+        vm.prank(SAFE);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.unpause();
+        vm.prank(SAFE);
+        dust.transfer(address(sale), PILOT);
+        assertEq(sale.available(), 0, "funding must not activate sales");
+        vm.prank(PROCEEDS);
+        vm.expectRevert(Sale.Unauthorized.selector);
+        sale.unpause();
+        vm.prank(SAFE);
+        sale.unpause();
+        assertEq(sale.available(), PILOT, "only the pilot is funded");
+
+        uint256 payment = 2_500_000;
+        uint256 output = 5_000 ether;
+        _allow(payment);
+        _buy(payment, output);
+        _allow(payment);
+        vm.prank(EMERGENCY);
+        sale.pause();
+        vm.expectRevert(Sale.Unavailable.selector);
+        _buy(payment, output);
+        assertEq(usd.allowance(BUYER, address(sale)), payment, "unused approval can still be revoked");
+        _allow(0);
+        vm.prank(PROCEEDS);
+        vm.expectRevert(Sale.Unauthorized.selector);
+        sale.withdraw(PILOT - output);
+        vm.prank(SAFE);
+        sale.withdraw(PILOT - output);
+        assertEq(usd.balanceOf(PROCEEDS), payment, "exactly one treasury payment");
+        assertEq(usd.balanceOf(BUYER), 10_000 * ONE - payment, "exactly one debit");
+        assertEq(dust.balanceOf(BUYER), output, "buyer retains completed delivery");
+        assertEq(dust.balanceOf(SAFE), PILOT - output, "Safe recovers unsold stock");
+        assertEq(dust.balanceOf(address(sale)), 0, "empty reserve after rollback");
+        assertEq(sale.pilotRemaining(), PILOT - output, "only confirmed purchases count");
+        assertEq(dust.totalSupply(), supply, "no mint or burn in sale lifecycle");
+        assertTrue(sale.paused(), "rollback must keep the sale closed");
+        vm.warp(START + 31 days);
+        vm.prank(SAFE);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202702);
+    }
+
+    function test_onlyOwnerBeforeActivationWithExactTermsAndNoPendingRate() public {
+        Sale wrongRate = new Sale(PROCEEDS, 2_001, 2_000_000 ether);
+        Sale wrongLimit = new Sale(PROCEEDS, 2_000, 1_999_999 ether);
+        Sale wrongDestination = new Sale(TREASURY, 2_000, 2_000_000 ether);
+        vm.expectRevert(Sale.BadPilot.selector);
+        wrongRate.approvePilot(202701);
+        vm.expectRevert(Sale.BadPilot.selector);
+        wrongLimit.approvePilot(202701);
+        vm.expectRevert(Sale.BadPilot.selector);
+        wrongDestination.approvePilot(202701);
+        sale = _pilot();
+        vm.prank(GUARDIAN);
+        vm.expectRevert(Sale.Unauthorized.selector);
+        sale.approvePilot(202701);
+        vm.prank(PROCEEDS);
+        vm.expectRevert(Sale.Unauthorized.selector);
+        sale.approvePilot(202701);
+        vm.chainId(10143);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        vm.chainId(143);
+        dust.pause();
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        dust.unpause();
+        sale.scheduleRate(1_500);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        sale.cancelRate();
+        sale.unpause();
+        vm.expectRevert();
+        sale.approvePilot(202701);
+        sale.pause();
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+    }
+
+    function test_renewalAfterMonthBoundaryKeepsSameIdAndBudget() public {
+        sale = _pilot();
+        uint256 february = 1_801_440_000;
+        vm.warp(february - 1);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202702);
+        sale.approvePilot(202701);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        vm.warp(february);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        vm.expectEmit(true, true, true, true, address(sale));
+        emit PilotApproved(202702, ID, address(this), PILOT);
+        sale.approvePilot(202702);
+        assertEq(sale.pilotRemaining(), PILOT, "reauthorization never increases inventory");
+        assertEq(sale.pilotMonth(), 202702, "UTC month renewed");
+        assertEq(_pilot().PILOT_ID(), ID, "no second bridge ID after redeployment");
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.scheduleRate(2_001);
+        dust.transfer(address(sale), PILOT);
+        vm.warp(1_803_859_200);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202703);
+        sale.unpause();
+        assertEq(sale.available(), PILOT, "funded stock remains salable across months");
+    }
+
+    function test_invalidMonthsAndLeapYearBoundaries() public {
+        sale = _pilot();
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(type(uint256).max);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202700);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202713);
+        vm.warp(1_798_761_599);
+        sale.approvePilot(202612);
+        vm.warp(1_798_761_600);
+        sale.approvePilot(202701);
+        vm.warp(1_835_395_200); // 29 February 2028
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202803);
+        sale.approvePilot(202802);
+        vm.warp(1_835_481_600);
+        sale.approvePilot(202803);
+        vm.warp(4_107_542_400); // 2100 is not a leap year
+        sale.approvePilot(210003);
+        vm.warp(13_574_649_599); // 2400 is a leap year
+        sale.approvePilot(240002);
+        vm.warp(13_574_649_600);
+        sale.approvePilot(240003);
+    }
+
+    function test_donationsCannotExpandPilotEvenAcrossPausesAndRefills() public {
+        sale = _pilot();
+        dust.transfer(address(sale), 1);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.approvePilot(202701);
+        sale.withdraw(1);
+        sale.approvePilot(202701);
+        dust.transfer(address(sale), PILOT - 1);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.unpause();
+        dust.transfer(address(sale), 1 + PILOT);
+        sale.unpause();
+        assertEq(sale.available(), PILOT, "surplus is not for sale");
+        _allow(ONE);
+        _buy(ONE, 2_000 ether);
+        sale.pause();
+        sale.withdraw(2 * PILOT - 2_000 ether);
+        dust.transfer(address(sale), 2 * PILOT);
+        sale.unpause();
+        vm.warp(START + 30 days);
+        assertEq(sale.available(), 48_000 ether, "pause and new day do not reset the pilot");
+        _allow(24 * ONE);
+        _buy(24 * ONE, 48_000 ether);
+        assertEq(sale.pilotRemaining(), 0, "lifetime cap exhausted");
+        vm.warp(START + 90 days);
+        vm.expectRevert(Sale.Unavailable.selector);
+        sale.quote(500);
+        assertEq(usd.balanceOf(PROCEEDS), 25 * ONE, "no surplus revenue");
+        sale.pause();
+        sale.withdraw(dust.balanceOf(address(sale)));
+        assertEq(dust.balanceOf(address(sale)), 0, "surplus returned");
+    }
+
+    function test_recipientRotationBeforeActivationRequiresNewApproval() public {
+        sale = _pilot();
+        sale.approvePilot(202701);
+        SaleVm(address(vm)).etch(SAFE, hex"00");
+        dust.transferOwnership(SAFE);
+        vm.prank(SAFE);
+        dust.acceptOwnership();
+        dust.transfer(address(sale), PILOT);
+        vm.prank(SAFE);
+        vm.expectRevert(Sale.BadPilot.selector);
+        sale.unpause();
+        vm.prank(SAFE);
+        sale.withdraw(PILOT);
+        vm.warp(START + 31 days);
+        vm.prank(SAFE);
+        sale.approvePilot(202702);
+        assertEq(sale.pilotRecipient(), SAFE, "renewal binds the active owner");
+        assertEq(sale.pilotRemaining(), PILOT, "same lifetime cap");
+    }
+
+    function test_coldPilotPurchaseAndAtomicRollback() public {
+        sale = _pilot();
+        sale.approvePilot(202701);
+        dust.transfer(address(sale), PILOT);
+        sale.unpause();
+        _allow(2_500_000);
+        usd.simulate(SaleDollars.Behavior.Charge);
+        vm.expectRevert(Sale.BadDelivery.selector);
+        _buy(2_500_000, 5_000 ether);
+        assertEq(sale.pilotRemaining(), PILOT, "reverted delivery cannot consume inventory");
+        assertEq(usd.balanceOf(PROCEEDS), 0, "no USDC moved on failure");
+        assertEq(usd.allowance(BUYER, address(sale)), 2_500_000, "allowance restored");
+        usd.simulate(SaleDollars.Behavior.Normal);
+        SaleVm(address(vm)).cool(address(usd));
+        SaleVm(address(vm)).cool(address(dust));
+        SaleVm(address(vm)).cool(address(sale));
+        vm.prank(BUYER);
+        uint256 beforeGas = gasleft();
+        sale.buy(2_500_000, 5_000 ether, block.timestamp + 300);
+        uint256 estimated = beforeGas - gasleft() + 25_000;
+        assertTrue((estimated * 115 + 99) / 100 < 300_000, "pilot fits local wallet ceiling");
+        assertEq(sale.pilotRemaining(), 45_000 ether, "exactly one delivery");
+    }
+}
+
 contract StardustSaleCheckoutTest is SaleFixture {
     event Transfer(address indexed from, address indexed to, uint256 amount);
     event Purchased(address indexed buyer, uint256 usdcAmount, uint256 sdustAmount);

@@ -27,12 +27,21 @@ contract StardustSale is Pausable, ReentrancyGuard {
     uint256 public constant MAX_LIFETIME = 10 minutes;
     uint256 public constant RATE_DELAY = 2 days;
     uint256 public constant RATE_WINDOW = 7 days;
+    // One ID across approvals, months and deployments. The bridge consumes it once.
+    bytes32 public constant PILOT_ID = keccak256("Uplink.Stardust.Sale.Pilot.v1/143/50000");
+    uint256 public constant PILOT_AMOUNT = 50_000 * WHOLE;
+    address public constant PILOT_TREASURY = 0xBEb2836305Ef8a5D8968200e344C8CC709252A45;
+    uint256 public constant PILOT_RATE = 2_000;
 
     address public immutable treasury;
     uint256 public immutable dailyLimit;
     uint256 public rate;
     uint256 public pendingRate;
     uint256 public pendingRateAt;
+    uint256 public pilotMonth;
+    uint256 public pilotRemaining;
+    address public pilotRecipient;
+    bool public activated;
 
     // Each slot packs its UTC hour above a 32-bit whole-token count. Include
     // the current hour and all 24 previous hours. A sale expires only when
@@ -46,6 +55,7 @@ contract StardustSale is Pausable, ReentrancyGuard {
     event RateChanged(uint256 previousRate, uint256 newRate);
     event Withdrawn(address indexed owner, uint256 sdustAmount);
     event Purchased(address indexed buyer, uint256 usdcAmount, uint256 sdustAmount);
+    event PilotApproved(uint256 indexed month, bytes32 indexed id, address indexed recipient, uint256 amount);
 
     error BadConfiguration();
     error Unauthorized();
@@ -58,6 +68,7 @@ contract StardustSale is Pausable, ReentrancyGuard {
     error BadDelivery();
     error BadRate();
     error RateNotReady();
+    error BadPilot();
 
     /// @param treasury_ Permanent USDC recipient.
     /// @param rate_ Whole SDUST per one USDC.
@@ -90,7 +101,46 @@ contract StardustSale is Pausable, ReentrancyGuard {
 
     function unpause() external nonReentrant onlyOwner {
         if (block.chainid != 143 || token.paused()) revert Inactive();
+        if (pilotMonth != 0 && !activated) {
+            if (pilotRecipient != msg.sender || token.balanceOf(address(this)) < PILOT_AMOUNT) revert BadPilot();
+        }
+        activated = true;
         _unpause();
+    }
+
+    /// @notice Authorize a single 50,000 SDUST pilot allocation to the token owner's Safe.
+    /// @dev The monitored issuer must verify the current UTC month and consume PILOT_ID
+    /// on the existing bridge. A later month renews that same ID, never a second allocation.
+    /// Once approved, even unsolicited deposits cannot expand this sale's lifetime pilot cap.
+    function approvePilot(uint256 month) external nonReentrant onlyOwner whenPaused {
+        if (
+            block.chainid != 143 || activated || token.paused() || token.balanceOf(address(this)) != 0
+                || treasury != PILOT_TREASURY || dailyLimit != MAX_DAILY_LIMIT || rate != PILOT_RATE || pendingRate != 0
+                || month <= pilotMonth || !_currentMonth(month)
+        ) revert BadPilot();
+        pilotMonth = month;
+        pilotRecipient = msg.sender;
+        pilotRemaining = PILOT_AMOUNT;
+        emit PilotApproved(month, PILOT_ID, msg.sender, PILOT_AMOUNT);
+    }
+
+    /// @dev Calendar month YYYYMM, with half-open UTC bounds. There were 477 leap
+    /// days in the proleptic Gregorian calendar before the Unix epoch.
+    function _currentMonth(uint256 month) private view returns (bool) {
+        uint256 year = month / 100;
+        uint256 index = month % 100;
+        if (year < 1970 || year > 9999 || index == 0 || index > 12) return false;
+        uint256 prior = year - 1;
+        uint256 january = (year - 1970) * 365 + prior / 4 - prior / 100 + prior / 400 - 477;
+        uint256[13] memory offsets = [uint256(0), 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+        uint256 start = january + offsets[index - 1];
+        uint256 end = january + offsets[index];
+        if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) {
+            if (index >= 3) ++start;
+            if (index >= 2) ++end;
+        }
+        uint256 today = block.timestamp / 1 days;
+        return start <= today && today < end;
     }
 
     /// @notice Recover unsold inventory to the token owner's multisig alone, including fractional dust.
@@ -103,6 +153,7 @@ contract StardustSale is Pausable, ReentrancyGuard {
     /// @notice A new proposal restarts the notice period. The current rate remains in effect
     /// until the multisig explicitly applies the advertised rate during its execution window.
     function scheduleRate(uint256 nextRate) external nonReentrant onlyOwner {
+        if (pilotMonth != 0) revert BadPilot();
         _checkRate(nextRate);
         if (nextRate == rate) revert BadRate();
         if (pendingRate != 0) _cancel();
@@ -143,6 +194,7 @@ contract StardustSale is Pausable, ReentrancyGuard {
     function available() public view returns (uint256) {
         if (paused() || block.chainid != 143 || token.paused() || token.owner().code.length == 0) return 0;
         uint256 amount = Math.min(token.balanceOf(address(this)), dailyLimit - _recentSales());
+        if (pilotMonth != 0) amount = Math.min(amount, pilotRemaining);
         return amount - amount % WHOLE;
     }
 
@@ -158,6 +210,7 @@ contract StardustSale is Pausable, ReentrancyGuard {
     }
 
     function _record(uint256 amount) private {
+        if (pilotMonth != 0) pilotRemaining -= amount;
         uint256 hour = block.timestamp / 1 hours;
         uint256 index = hour % HOURS;
         uint256 entry = _sales[index];

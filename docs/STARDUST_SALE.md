@@ -1,9 +1,10 @@
 # Buying Stardust with USDC
 
 [StardustSale](../src/StardustSale.sol) sells existing Stardust on Monad mainnet, chain 143.
-The [ABI](../abi/StardustSale.json) describes the interface. This checkout has no deployment
-record. Keep client access off until the deployed runtime and permanent settings are verified.
-Test prices, balances and destinations are synthetic.
+The [ABI](../abi/StardustSale.json) describes the interface. The [mainnet record](../deployments/stardust-sale-mainnet.json)
+includes the runtime hash, public approval receipts, supply and inventory. See the
+[Safe review](STARDUST_PILOT_SAFE.md) for independent verification. Check live availability
+before purchasing. Never send USDC directly to the sale.
 
 ## Supply and price
 
@@ -17,7 +18,7 @@ accepts USDC in one direction only. It offers no buyback or promise of resale va
 | `treasury` | address | Permanent USDC recipient chosen at deployment |
 | `rate` | whole SDUST per USDC | Integer from 1 through 1,000,000. One USDC must fit the full budget |
 | `dailyLimit` | 18-decimal SDUST base units | Immutable rolling cap up to 2,000,000 SDUST |
-| `available()` | 18-decimal SDUST base units | Lesser of budget and inventory rounded down to whole tokens. Zero if inactive |
+| `available()` | 18-decimal SDUST base units | Minimum of remaining pilot, rolling capacity and inventory in whole tokens. Zero if inactive |
 | `MAX_PAYMENT` | 6-decimal USDC base units | 1,000 USDC per purchase |
 | `MAX_LIFETIME` | seconds | Deadline is exclusive and at most 600 seconds ahead at execution |
 
@@ -26,45 +27,22 @@ counts for at least 24 hours and at most 25. Sales across midnight cannot double
 Funding, withdrawing, changing price and pausing never reset the cap. The cap applies globally
 and a quote does not reserve inventory for anyone.
 
-## Proposed pilot
+## December 2026 pilot
 
-The [allocation template](STARDUST_SALE_ALLOCATION.template.json) is a non-executable proposal.
-It authorizes no payment, mint or contract call. The planned rate is 2,000 SDUST per USDC.
-The initial 50,000 SDUST would support **25 USDC gross in total**. A 2,000,000 SDUST rolling
-cap supports at most 1,000 USDC per 24 hours at that price **only with sufficient inventory**.
-The contract never mints or refills automatically. An ordinary deposit increases available
-inventory up to the rolling limit. Anyone can transfer existing SDUST to the contract.
-Pause and reconcile unexpected deposits. Additional allocations need their own public approval.
-Review pricing quarterly. The minimum notice below also applies to emergency price changes.
+The owner Safe approved one allocation at **2,000 SDUST per USDC**. This locks the price and
+limits cumulative deliveries to **50,000 SDUST** or **25 USDC gross**. The immutable rolling
+ceiling of 2,000,000 SDUST is an additional limit. The smaller lifetime limit always applies.
+Each purchase consumes `pilotRemaining`. Time, pauses, withdrawals and extra deposits never
+restore it. Reconcile unexpected deposits. There is no automatic refill.
 
-### Funding and verification
-
-1. Record the approval, unique allocation ID, finalized chain snapshot, immutable USDC treasury,
-   deployed address and runtime hash in a separate public record. Verify the contract starts
-   paused and unfunded, has 2,000 as its rate and 2,000,000 × 10¹⁸ as its daily limit, and pins
-   the correct assets. Check both providers agree. Check Safe threshold, owners, guardian and
-   bridge against the [deployment record](../deployments/stardust-mainnet.json).
-2. This is a new supply allocation. Never draw on earned balances, pending rewards, locked bonuses,
-   grants or migrated balances. Ensure headroom under the token supply cap, the existing bridge
-   claim ceiling and shared mint budget after protecting pending payouts. Keep normal rewards
-   first. The current 500,000 SDUST daily budget leaves no extra capacity if all 500,000 are
-   protected for rewards. The full pilot in one day would require at least 550,000 capacity
-   under that policy, subject to outstanding obligations. Wait for the Safe's separate
-   timelocked limit change and its verification. No additional mint role is required.
-3. Require a dedicated, approved inventory entry in the relay’s durable monitored payout ledger
-   before issuing anything. If that entry type is unavailable, stop here. Never classify inventory
-   as a user reward or migration. The existing V2 bridge must remain the sole minter. Its normal
-   watcher must recognize the exact voucher ID, recipient Safe and 50,000 × 10¹⁸ amount before
-   submission. A direct, unrecorded claim can trigger an emergency stop. Use one durable ID across
-   retries. Never publish keys, credentials, voucher signatures or account data in the manifest.
-4. Verify finality on two providers. Match the bridge claim and zero-address SDUST transfer to the
-   Safe, check the used voucher ID, and reconcile total supply including any other mints and burns.
-   Record the claim hash and supply totals. If uncertain, reconcile the original claim before retry.
-5. Have the Safe transfer exactly 50,000 SDUST into the still-paused sale. Confirm the Safe debit,
-   sale credit, unchanged supply from that transfer and no other deposits. Publish the transaction,
-   block hash, reconciled inventory and verification record. Activation requires a separate Safe
-   decision. Verify the first available amount and independently reconcile purchases against
-   USDC receipts, the reserve and the hourly sales history.
+The Safe cancelled the proposed increase to 550,000 SDUST and retained the shared bridge
+budget of 500,000 SDUST per day and 50,000 per claim. After pending user rewards took
+priority, the monitored issuer used one allocation ID for 50,000 SDUST. That temporarily
+left 450,000 of the full bucket before refill and other claims. No new minter was added.
+The bridge claim at block 135371361 raised total supply from 98,524 to 148,524 SDUST.
+The Safe then transferred the exact allocation to the paused sale. Activation is a separate
+owner action. The [allocation template](STARDUST_SALE_ALLOCATION.template.json) is an example
+for planning only. Never issue a second voucher for this pilot.
 
 ## Wallet flow
 
@@ -98,20 +76,20 @@ activation and after any ownership change. Both the token guardian and owner can
 Only the owner contract can resume them. A token pause also blocks purchases. While the sale
 is paused the owner may call `withdraw(sdustAmount)` to return unsold inventory only to itself.
 
-The owner calls `scheduleRate(nextRate)` to announce a change. The old price remains available
-until `applyRate(expectedRate)` after 48 hours and within the next seven days. A replacement
-starts the full notice period again. The owner can cancel with `cancelRate()`. Announce
-proposals and show pending changes to buyers. An outdated expected output reverts.
+Pilot approval disabled price changes on this deployment. Only a separate non-pilot
+sale could use `scheduleRate(nextRate)` and `applyRate(expectedRate)` with the 48-hour
+notice and seven-day execution window. Review costs quarterly and announce any new
+offer in advance.
 
-The proposed permanent proceeds address is `0xBEb2836305Ef8a5D8968200e344C8CC709252A45`.
-Confirm wallet control before deployment. Each purchase sends USDC there directly. Any later
+The permanent proceeds address is `0xBEb2836305Ef8a5D8968200e344C8CC709252A45`.
+Each purchase sends USDC there directly. Any later
 payment toward operating costs, including to a specified personal wallet, requires a separate
 transfer authorized by that treasury and recorded with its purpose and transaction hash.
 There is no arbitrary withdrawal destination in the sale.
 
 ## Separate future issuance proposal
 
-The pilot remains a single 50,000 SDUST allocation. A possible later budget would allow
+A larger program requires a separate reviewed sale. A possible later budget would allow
 up to 2,000,000 SDUST per day for new sale inventory and separately protect 500,000 SDUST
 per day for rewards. This would require up to 2,500,000 SDUST of combined daily issuance
 capacity. Limit new sale inventory to **60,000,000 SDUST per UTC calendar month**. Require
@@ -132,7 +110,8 @@ inventory if the remaining supply or shared budget cannot cover those commitment
 
 ## Offline inventory preflight
 
-Build the [Rust planner](../tool/stardust_budget.rs) from the contracts repository. It
+The planner protects the full daily rewards budget for future allocations. The one-time
+exception above does not carry over. Build the [Rust planner](../tool/stardust_budget.rs) from the contracts repository. It
 cannot verify a signature, authorize a budget, enforce a limit on the issuer or mint.
 Its result is an upper bound from the supplied snapshot. Use the same finalized block
 and an exclusive ledger snapshot for every input.

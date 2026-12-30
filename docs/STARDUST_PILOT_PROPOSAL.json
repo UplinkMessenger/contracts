@@ -1,0 +1,26 @@
+{
+  "status": "Retired, do not import or sign",
+  "block": 135369263,
+  "transaction": "0xd9ef9370c2e1967db0b1f09fcf877036e2ec92b39f3f915c80c6149e8c418c70",
+  "safeNonce": 5,
+  "proposedDailySdust": 550000,
+  "keptDailySdust": 500000,
+  "historicalReview": {
+    "version": "1.0",
+    "chainId": "143",
+    "createdAt": 1798653057000,
+    "meta": {
+      "name": "Uplink Stardust pilot - propose",
+      "createdFromSafeAddress": "0x39fe23cbfab7df7df07940749596dc210bae6d06",
+      "description": "Review one direct CALL on Monad, Safe nonce 5, expected Safe hash 0xef32e9730f5690526742b41a0e8401c8d89c2cb67e11318ae597a695c6290e83. Recheck on-chain state before signing.",
+      "checksum": "0x09e052bbe351b1a3b40b69f7c9c0d8a6752818f24c0e7533716a82fd942bf5d5"
+    },
+    "transactions": [
+      {
+        "to": "0x211f5e951216646ff25ab48e36a873085b2863ee",
+        "value": "0",
+        "data": "0xc4590d3f000000000000000000000000000000000000000000000a968163f0a57b4000000000000000000000000000000000000000000000000074778f4b571c4bc00000"
+      }
+    ]
+  }
+}
