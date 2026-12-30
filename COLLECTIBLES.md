@@ -2,7 +2,7 @@
 
 The production collection and directory run on Monad mainnet (143). See the
 [username continuity and migration plan](docs/USERNAME_MIGRATION.md) for addresses, offline reconciliation,
-release gates and recovery. Existing wallets keep the same NFTs. The optional batch helper requires a separate
+release gates and recovery. Existing wallets keep the same NFTs. The [deployed batch helper](deployments/username-batch-mainnet.json) requires a separate
 review before enabling it. It never replaces the directory registrar.
 See the [batch checkout ABI and receipt guide](docs/BATCH_REGISTRATION.md) and
 [read-only Monad gas rehearsal](docs/BATCH_GAS.md).

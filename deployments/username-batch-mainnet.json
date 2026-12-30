@@ -1,0 +1,16 @@
+{
+  "chain": 143,
+  "nonce": 12,
+  "address": "0x3706ba2996fb2e59e2c2c86136d9a6d2d3a525e1",
+  "contract": "UplinkBatchRegistrar",
+  "collection": "0x914c2cc6966be297b95217a4eac0799e6896afbf",
+  "runtimeSha256": "bfa81eae8cee1a52276e52262e73a62116f9866c027540a5f8206c61907c058f",
+  "codeHash": "0x4ca104fa289d69a7f6d0000f8a049f644daf2a6bb6093e57c01cb69eee915d79",
+  "directory": "0xc7d1a734ebe3dfffa1327dcfaa1df4558a13d8ea",
+  "deployer": "0xbeb2836305ef8a5d8968200e344c8cc709252a45",
+  "tx": "0xbbcdcb3774ea25a7e3f605cb94daefcfb7db18fca23cacdd700072b317333aee",
+  "block": 135349754,
+  "blockHash": "0x42dd27c1765d379c1083b4748e7bd8fb31cbf57eea74096c9ec48057e94f97bf",
+  "gasUsed": 1860802,
+  "paidWei": "189801804000000000"
+}

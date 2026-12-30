@@ -2,14 +2,14 @@
 
 [UplinkBatchRegistrar](../src/UplinkBatchRegistrar.sol) is an optional checkout helper for the
 [existing collection](../src/UplinkCollectiblesMainnet.sol) on Monad mainnet, chain ID 143.
-**No helper deployment is authorized by this source.** Use the [rollout and migration plan](USERNAME_MIGRATION.md)
+The [deployment receipt and runtime hashes](../deployments/username-batch-mainnet.json) identify the companion. Use the [rollout and migration plan](USERNAME_MIGRATION.md)
 before enabling it. Never appoint the helper as the directory registrar. Existing holdings, listings,
 bindings and upgrade rights stay in the original contracts.
 
 | Contract | ABI | Address |
 | --- | --- | --- |
 | UplinkCollectiblesMainnet | [Collection ABI](../abi/UplinkCollectiblesMainnet.json) | `0x914c2cc6966be297b95217a4eac0799e6896afbf` |
-| UplinkBatchRegistrar | [Helper ABI](../abi/UplinkBatchRegistrar.json) | Disabled until a deployment and runtime hash are explicitly approved |
+| UplinkBatchRegistrar | [Helper ABI](../abi/UplinkBatchRegistrar.json) | `0x3706ba2996fb2e59e2c2c86136d9a6d2d3a525e1` |
 
 The sole constructor argument is the existing collection. Verify `collection()`, the original
 directory `0xc7d1a734ebe3dfffa1327dcfaa1df4558a13d8ea`, chain, signer, treasury, code and price

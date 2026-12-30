@@ -1,7 +1,7 @@
 # Username continuity and migration plan
 
 **Keep the Monad mainnet directory and ERC-721 collection.**
-Deploying a companion, if separately approved, adds a checkout route. It requires **zero**
+The companion adds a checkout route. It requires **zero**
 registrar changes, token migrations, user payments for existing names, new approvals over
 existing NFTs or rebindings. The route starts disabled. This document authorizes no transaction.
 
@@ -9,7 +9,7 @@ existing NFTs or rebindings. The route starts disabled. This document authorizes
 | --- | --- |
 | UplinkNamesMainnet directory | `0xc7d1a734ebe3dfffa1327dcfaa1df4558a13d8ea` |
 | UplinkCollectiblesMainnet, the only directory registrar and username ERC-721 | `0x914c2cc6966be297b95217a4eac0799e6896afbf` |
-| UplinkBatchRegistrar, optional checkout helper | No default deployment. Pin only a reviewed address and runtime hash in the release manifest. |
+| UplinkBatchRegistrar, optional checkout helper | [`0x3706ba2996fb2e59e2c2c86136d9a6d2d3a525e1`](../deployments/username-batch-mainnet.json). Verify its runtime hash before enabling issuance. |
 | Directory owner | Check the deployment record, current owner and Safe membership independently. Two of the three owners must approve any Safe action. |
 
 The app must resolve an NFT by chain, collection and token ID. A token ID is the unsigned

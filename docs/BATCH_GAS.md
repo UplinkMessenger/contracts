@@ -1,6 +1,9 @@
 # Monad gas rehearsal for batch usernames
 
-**No transaction was sent and no MON was spent.** This is a read-only rehearsal of the
+The [subsequent mainnet deployment](../deployments/username-batch-mainnet.json) finalized at block 135349754.
+It used 1,860,802 gas at 102 Gwei for **0.189801804 MON**. No usernames were minted in that transaction.
+
+The figures below come from a separate read-only rehearsal of the
 [batch helper](BATCH_REGISTRATION.md). Deployment and activation remain separate decisions in
 the [migration plan](USERNAME_MIGRATION.md).
 
