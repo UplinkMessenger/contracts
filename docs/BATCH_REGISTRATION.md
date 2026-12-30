@@ -48,6 +48,7 @@ Each row runs in a separate call with 450,000 gas for minting and safe delivery.
 and entry validation. Use `eth_estimateGas` for the actual calldata and a bounded margin. Split the
 batch and review each chunk again if the gas ceiling would be exceeded. [Monad charges the gas limit](https://docs.monad.xyz/developer-essentials/gas-pricing).
 Skipped names still cost network gas.
+The [read-only gas rehearsal](BATCH_GAS.md) covers 1, 2, 3 and 50 rows on Monad.
 
 A rejected voucher, unavailable name, failed delivery or exhausted per-item gas budget reverses that
 row, including its mint payment. The helper refunds one MON per skipped row to the payer in the same

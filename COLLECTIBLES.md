@@ -4,6 +4,8 @@ The production collection and directory run on Monad mainnet (143). See the
 [username continuity and migration plan](docs/USERNAME_MIGRATION.md) for addresses, offline reconciliation,
 release gates and recovery. Existing wallets keep the same NFTs. The optional batch helper requires a separate
 review before enabling it. It never replaces the directory registrar.
+See the [batch checkout ABI and receipt guide](docs/BATCH_REGISTRATION.md) and
+[read-only Monad gas rehearsal](docs/BATCH_GAS.md).
 
 [UplinkCollectibles.sol](src/UplinkCollectibles.sol) implements ERC-721 aliases, paid checkout,
 gifts and direct sales. [UplinkCollectiblesMainnet.sol](src/UplinkCollectiblesMainnet.sol) pins the production
