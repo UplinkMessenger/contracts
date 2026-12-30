@@ -1,5 +1,7 @@
 # Uplink's contracts
 
+The [Monad mainnet deployment record](deployments/services-mainnet.json) covers CirclePass, RelayProofs and Team Uplink. They share the [Stardust Safe](deployments/stardust-mainnet.json). The proof keeper begins with UTC day 20817 after 17 imported days. The app pins twelve earlier marketplace approvals. The two earlier CirclePass contracts had no paid entitlements or credit to import.
+
 ## Stardust on Monad mainnet
 
 `src/StardustMainnet.sol` imports the finalized v2 balance snapshot once, in its constructor. It requires Monad chain 143 and a deployed owner. `tool/stardust_snapshot.py` verifies all base units against supply. `tool/stardust_plan.py` checks the existing username Safe and signers, builds the pinned artifacts, estimates gas with two providers and describes the two required Safe calls. Both tools are read-only on chain. See `docs/payments/stardust-mainnet.md` in the app for the full migration procedure. The [deployment record](deployments/stardust-mainnet.json) lists the token and bridge, both Safe approvals and the snapshot commitment. The migration imported 71,659 SDUST across eight wallets at testnet block 92,496,743. Transfers after this block remain on testnet. The launch tool journals each signed transaction before submission. Do not run a new deployment to retry a recorded operation.
