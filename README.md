@@ -6,6 +6,12 @@ The [Monad mainnet deployment record](deployments/services-mainnet.json) covers 
 
 `src/StardustMainnet.sol` imports the finalized v2 balance snapshot once, in its constructor. It requires Monad chain 143 and a deployed owner. `tool/stardust_snapshot.py` verifies all base units against supply. `tool/stardust_plan.py` checks the existing username Safe and signers, builds the pinned artifacts, estimates gas with two providers and describes the two required Safe calls. Both tools are read-only on chain. See `docs/payments/stardust-mainnet.md` in the app for the full migration procedure. The [deployment record](deployments/stardust-mainnet.json) lists the token and bridge, both Safe approvals and the snapshot commitment. The migration imported 71,659 SDUST across eight wallets at testnet block 92,496,743. Transfers after this block remain on testnet. The launch tool journals each signed transaction before submission. Do not run a new deployment to retry a recorded operation.
 
+## Premium usernames with Stardust
+
+The [sponsored checkout contract](docs/STARDUST_CHECKOUT.md) uses the existing username collection.
+The [Monad mainnet record](deployments/stardust-usernames-mainnet.json) includes the contract address,
+runtime hashes and the receipts for initial funding and Safe activation.
+
 ## Contract history
 
 The Solidity contracts [Uplink](https://github.com/UplinkMessenger/Uplink) uses on Monad: the Stardust token and its

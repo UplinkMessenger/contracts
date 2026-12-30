@@ -56,12 +56,25 @@ def data_hash(code):
     return hashlib.sha256(bytes.fromhex(code[2:])).hexdigest()
 
 
-def cast(*args, data=None, terminal=False):
+def signing_retries(args):
+    return {"attempts": 3} if getattr(args, "signing_attempts", 1) == 3 else {}
+
+
+def cast(*args, data=None, terminal=False, attempts=1):
     # Run outside any checkout or profile. Never inherit a wallet, password file or RPC environment.
+    if attempts != 1:
+        require(terminal and data is None and "--keystore" in args and 1 < attempts <= 3
+                and (args[:1] == ("mktx",) or args[:2] == ("wallet", "sign")),
+                "Retries only apply to local interactive signing")
     with tempfile.TemporaryDirectory() as tmp:
-        proc = subprocess.run(["cast", *args], env={**ENV, "HOME": tmp}, cwd=tmp,
-                              input=data, text=True, stdout=subprocess.PIPE,
-                              stderr=None if terminal else subprocess.PIPE)
+        for attempt in range(attempts):
+            if attempt:
+                print(f"Local signing stopped. Try the same wallet again ({attempt + 1}/{attempts}), or Ctrl-C to stop.", flush=True)
+            proc = subprocess.run(["cast", *args], env={**ENV, "HOME": tmp}, cwd=tmp,
+                                  input=data, text=True, stdout=subprocess.PIPE,
+                                  stderr=None if terminal else subprocess.PIPE)
+            if proc.returncode != 1:
+                break
     require(proc.returncode == 0, "Cast stopped. No transaction sent by this tool.")
     return proc.stdout.strip()
 
@@ -214,7 +227,8 @@ class Launch:
                    "--chain", str(CHAIN), "--no-proxy", "--rpc-url", "http://127.0.0.1:0",
                    "--gas-limit", str(step["gas"]), "--gas-price", str(step["maxFeePerGas"]),
                    "--priority-gas-price", str(step["maxPriorityFeePerGas"]), "--nonce", str(step["nonce"]),
-                   "--value", "0", "--create", self.init(step["contract"]), terminal=True)
+                   "--value", "0", "--create", self.init(step["contract"]), terminal=True,
+                   **signing_retries(self.args))
         parsed = json.loads(cast("decode-transaction", "--json", data=raw))
         tx = parsed.get("data", parsed)
         self.check_tx(step, tx)

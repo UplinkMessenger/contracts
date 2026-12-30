@@ -78,7 +78,7 @@ def owner_signatures(args, digest):
     for owner, key in zip(args.signer, args.owner_keystore):
         print("Safe owner", owner, "signing", digest, flush=True)
         sig = launch.cast("wallet", "sign", "--keystore", str(key.resolve()), "--no-hash", digest,
-                          terminal=True).lower()
+                          terminal=True, **launch.signing_retries(args)).lower()
         require(re.fullmatch("0x[0-9a-f]{130}", sig), "Expected a 65-byte signature")
         v = decimal(sig[-2:])
         if v in (0, 1):
@@ -203,7 +203,8 @@ class Safe(launch.Launch):
                           "--chain", str(CHAIN), "--no-proxy", "--rpc-url", "http://127.0.0.1:0",
                           "--gas-limit", str(step["gas"]), "--gas-price", str(step["maxFeePerGas"]),
                           "--priority-gas-price", str(step["maxPriorityFeePerGas"]), "--nonce", str(step["nonce"]),
-                          "--value", "0", self.safe, payload, terminal=True)
+                          "--value", "0", self.safe, payload, terminal=True,
+                          **launch.signing_retries(self.args))
         parsed = json.loads(launch.cast("decode-transaction", "--json", data=raw))
         tx = parsed.get("data", parsed)
         self.check_outer(step, tx)
