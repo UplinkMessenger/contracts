@@ -39,7 +39,7 @@ contract TeamUplink is Ownable2Step {
         }
     }
 
-    function _add(address reviewer) private {
+    function _add(address reviewer) internal {
         if (reviewer == address(0) || !reviewers.add(reviewer)) revert InvalidReviewer();
         if (reviewers.length() > MAX_ADMINS) revert TooManyAdmins();
         emit AdminChanged(reviewer, true);
