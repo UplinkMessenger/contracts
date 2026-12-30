@@ -12,12 +12,15 @@ import mainnet_safe as multisig
 import mainnet_stardust_sale as sale
 import stardust_pilot as pilot
 import stardust_reserve_plan as reserve
+import stardust_switch as switch
 from mainnet_batch import together
 from mainnet_collectibles import decimal, require
 from stardust_plan import SAFE, TREASURY
 
 PROPOSAL = "0xef32e9730f5690526742b41a0e8401c8d89c2cb67e11318ae597a695c6290e83"
 STEPS = {
+    "switch": "Propose the verified 6.5M replacement as token minter. Starts a SEVEN DAY wait. No mint.",
+    "clear": "Cancel the outgoing bridge 650k proposal. Keep the outgoing 50k/500k limits until handoff.",
     "reserve": "Propose 650,000 SDUST per day, 50,000 per claim unchanged. Starts 7-day wait. No issuance.",
     "propose": "Start 7-day delay. Max claim unchanged at 50,000 SDUST. Daily refill 500,000 -> 550,000.",
     "accept": "Apply the matured 550,000/day limit. The existing budget will refill gradually.",
@@ -33,7 +36,10 @@ MAX_FEE_GWEI = 120
 def checked_call(plan):
     require(plan["safe"] == SAFE and plan["value"] == 0 and plan["action"] in STEPS,
             "Expected a direct zero-value pilot action")
-    if plan["action"] == "reserve":
+    if plan["action"] in ("switch", "clear"):
+        call = switch.SwitchCall(plan["action"], plan["nonce"])
+        require(plan["target"] == call.target and plan["data"] == "0x" + call.data, "Unexpected switch")
+    elif plan["action"] == "reserve":
         call = reserve.ReserveCall(plan["nonce"])
         require(plan["target"] == call.target and plan["data"] == "0x" + call.data,
                 "Unexpected reserve proposal")
@@ -88,7 +94,9 @@ def owners(args, folder, indices, journal):
 
 def review(action, claim, deposit):
     require(pilot.SALE == sale.TARGET and pilot.SALE_RUNTIME == sale.RUNTIME, "Different sale pins")
-    if action == "reserve":
+    if action in ("switch", "clear"):
+        plan = switch.current(action)
+    elif action == "reserve":
         checked = reserve.review()
         plan = dict(action=action, safe=SAFE, value=0, nonce=checked["nonce"], target=checked["to"],
                     data=checked["data"], digest=checked["digest"])
@@ -118,7 +126,7 @@ def run(options):
             return False
         base.save(path, result)
         print("Verified", action, result["tx"], "block", result["block"], "cost", result["paidWei"], "wei")
-        if action in ("propose", "reserve"):
+        if action in ("propose", "reserve", "switch"):
             at = result["timestamp"] + pilot.DELAY
             print("Earliest acceptance", time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(at)))
         return True

@@ -6,15 +6,15 @@ import {StardustBridgeV2} from "./StardustBridgeV2.sol";
 import {StardustV2} from "./StardustV2.sol";
 import {StardustSale} from "./StardustSale.sol";
 
-/// @notice Stage the first million separately from the live pilot. No mint role,
+/// @notice Stage up to ten million separately from the live pilot. No mint role,
 /// buyer funds, arbitrary payment destination or private signing keys here.
 /// Only the existing bridge can mint. A Safe approval cannot sign a voucher.
 contract StardustReserve is ReentrancyGuard {
-    uint256 public constant OPENING = 1_000_000 ether;
-    uint256 public constant LOW = 50_000 ether;
-    uint256 public constant DELIVERY = 150_000 ether;
-    uint256 public constant REWARDS = 500_000 ether;
-    uint256 public constant PER_CLAIM = 50_000 ether;
+    uint256 public constant OPENING = 10_000_000 ether;
+    uint256 public constant LOW = 500_000 ether;
+    uint256 public constant DELIVERY = 1_500_000 ether;
+    uint256 public constant REWARDS = 5_000_000 ether;
+    uint256 public constant PER_CLAIM = 500_000 ether;
     uint256 public constant MAX_MONTH = 31 * DELIVERY;
     address public constant TREASURY = 0xBEb2836305Ef8a5D8968200e344C8CC709252A45;
     StardustV2 public constant token = StardustV2(0x6Dea2DbD05C2d5d535C861dEcc7d3C13263f93FD);
@@ -37,9 +37,13 @@ contract StardustReserve is ReentrancyGuard {
     event Halted(bool retired);
     event Funded(uint256 indexed first, uint256 amount, uint256 delivered);
 
-    constructor() {
-        bridge = StardustBridgeV2(token.minter());
-        if (address(bridge.token()) != address(token) || bridge.owner() != token.owner()) revert BadTerms();
+    constructor(StardustBridgeV2 replacement) {
+        bridge = replacement;
+        if (
+            address(bridge.token()) != address(token) || bridge.owner() != token.owner()
+                || bridge.guardian() != token.guardian() || bridge.hardDailyCap() != REWARDS + DELIVERY
+                || bridge.maxPerClaim() != PER_CLAIM || bridge.dailyMintCap() != REWARDS + DELIVERY
+        ) revert BadTerms();
         sale = new StardustSale(TREASURY, 2_000, DELIVERY);
     }
 
@@ -63,7 +67,8 @@ contract StardustReserve is ReentrancyGuard {
         expires = _monthEnd(period);
         month = period;
         remaining = budget;
-        if (readyAt == 0) readyAt = block.timestamp + 1 days;
+        // The first tranche can be signed once the token has switched minter and the month is approved.
+        if (readyAt == 0) readyAt = block.timestamp;
         emit Approved(period, expires, budget);
     }
 
@@ -109,7 +114,8 @@ contract StardustReserve is ReentrancyGuard {
         if (stopped || readyAt == 0 || block.timestamp < readyAt || block.timestamp >= expires || !_limits()) return 0;
         uint256 amount = DELIVERY;
         if (issued < OPENING) {
-            if (!sale.paused()) return 0;
+            // The owner may open once the first tranche is ready. A pause after opening stops issuance.
+            if (sale.activated() && sale.paused()) return 0;
             if (OPENING - issued < amount) amount = OPENING - issued;
         } else if (sale.paused() || token.balanceOf(address(sale)) >= LOW) {
             return 0;
@@ -119,7 +125,7 @@ contract StardustReserve is ReentrancyGuard {
     }
 
     /// @notice A single relay call per round. Each existing bridge voucher pays this
-    /// reserve exactly 50,000. Individual vouchers redeemed directly still pay only
+    /// reserve exactly 500,000. Individual vouchers redeemed directly still pay only
     /// this reserve and cannot be redeemed a second time.
     function fund(uint256 first, uint64 deadline, bytes calldata signatures) external nonReentrant {
         uint256 amount = due();
@@ -130,7 +136,6 @@ contract StardustReserve is ReentrancyGuard {
         ) {
             revert NotReady();
         }
-        uint256 staged = issued < OPENING ? issued : 0;
         issued += amount;
         remaining -= amount;
         readyAt = block.timestamp + 1 days;
@@ -143,15 +148,12 @@ contract StardustReserve is ReentrancyGuard {
         }
         if (
             bridge.mintable() < REWARDS || token.cap() - token.totalSupply() < REWARDS
-                || token.balanceOf(address(this)) < staged + amount
+                || token.balanceOf(address(this)) < amount
         ) revert BadDelivery();
-        uint256 send = issued >= OPENING ? staged + amount : 0;
-        if (send != 0) {
-            uint256 before = token.balanceOf(address(sale));
-            if (!token.transfer(address(sale), send) || token.balanceOf(address(sale)) != before + send) {
-                revert BadDelivery();
-            }
+        uint256 before = token.balanceOf(address(sale));
+        if (!token.transfer(address(sale), amount) || token.balanceOf(address(sale)) != before + amount) {
+            revert BadDelivery();
         }
-        emit Funded(first, amount, send);
+        emit Funded(first, amount, amount);
     }
 }
