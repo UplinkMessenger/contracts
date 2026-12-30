@@ -163,7 +163,7 @@ class BatchTest(unittest.TestCase):
         self.assertEqual((step["nonce"], step["address"], step["codeHash"]), (12, TARGET, CODE_HASH))
         self.assertEqual(step["gas"], 1_380_000)
         self.assertEqual(step["maxFeePerGas"], 120 * GWEI)
-        self.assertEqual(batch.MAX_FEE, 240_000_000_000_000_000)
+        self.assertEqual(batch.MAX_FEE, 223_296_240_000_000_000)
         self.invoke()
         self.assertFalse(self.journal.exists())
         self.node.sign.assert_not_called()
@@ -182,7 +182,7 @@ class BatchTest(unittest.TestCase):
         self.node.sign.assert_not_called()
 
     def test_limits_apply_before_signing_including_margin(self):
-        for field, value in (("estimate", 0), ("estimate", 1_739_131), ("price", 0),
+        for field, value in (("estimate", 0), ("estimate", 1_618_089), ("estimate", 1_739_131), ("price", 0),
                              ("price", 118 * GWEI + 1), ("tip", 2 * GWEI + 1),
                              ("balance", 1_380_000 * 120 * GWEI - 1), ("occupied", True),
                              ("pending", 13), ("code", "0x1234")):
@@ -239,7 +239,7 @@ class BatchTest(unittest.TestCase):
     def test_reject_other_deployments_and_inconsistent_receipts(self):
         step = dict(self.node.quote(), tx=TX)
         for field, value in dict(address=batch.COLLECTION, collection=TARGET, nonce=13, chain=1, codeHash=BLOCK,
-                                 gas=2_000_001, maxFeePerGas=120 * GWEI + 1, tx="0x11").items():
+                                 gas=1_860_803, maxFeePerGas=120 * GWEI + 1, tx="0x11").items():
             with self.subTest(field=field), self.assertRaises(RuntimeError):
                 self.node.check_step({**step, field: value})
         for field, value in dict(status="0x0", blockHash=TX, transactionHash=BLOCK, contractAddress=batch.COLLECTION,
