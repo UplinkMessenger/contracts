@@ -1,9 +1,15 @@
 # Sponsored premium usernames
 
 [UplinkStardustRegistrar](../src/UplinkStardustRegistrar.sol) and its [ABI](../abi/UplinkStardustRegistrar.json)
-are a companion to the existing Monad mainnet collection. This repository has no live deployment
-record for the companion. Keep clients disabled until the deployed runtime and its configuration
-match their trusted pins. Test addresses and signatures are synthetic.
+are a companion to the existing Monad mainnet collection. The [mainnet record](../deployments/stardust-usernames-mainnet.json)
+contains the runtime hashes, addresses and finalized receipts for deployment, funding and Safe activation.
+The 2-of-3 Safe unpaused the registrar at block 135366993. The initial 5.25 MON reserve covers five
+registrations at 1 MON each plus 0.05 MON for linking. Each resale draws only the linking credit.
+The 300-purchase UTC daily limit is independent of the available reserve.
+
+Check current pause state, reserve and payer balance before enabling checkout. The relay and client
+require matching runtime and configuration pins. Safe activation alone does not enable the app.
+Test addresses and signatures are synthetic.
 
 | Operation | Wallet authorization | Settlement |
 | --- | --- | --- |
