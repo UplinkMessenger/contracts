@@ -36,7 +36,7 @@ def verify_roles(rpc, guardian, signer):
     require(rpc("eth_getCode", PAYER, "finalized") == "0x", "Unexpected payer code")
 
 
-def artifacts():
+def artifacts(full=False):
     with tempfile.TemporaryDirectory() as out:
         subprocess.run(["forge", "build", "--offline", "--no-cache", "--quiet", "--out", out,
                         "src/StardustMainnet.sol", "src/StardustBridgeV2.sol"], cwd=ROOT, env=ENV, check=True)
@@ -45,8 +45,17 @@ def artifacts():
             obj = json.loads((Path(out) / f"{name}.sol" / f"{name}.json").read_text())
             code = obj["bytecode"]["object"]
             require(data_hash(code) == digest, f"Review the {name} build")
-            result[name] = code
+            result[name] = obj if full else code
         return result
+
+
+def constructors(manifest, guardian, signer, token):
+    token_args = cast("abi-encode", "f(address,address,uint256,bytes32,uint256,address[],uint256[],bytes32)",
+                      SAFE, guardian, str(manifest["block"]), manifest["blockHash"], manifest["supply"],
+                      array(manifest["holders"]), array(manifest["units"]), manifest["snapshotHash"])
+    bridge_args = cast("abi-encode", "f(address,address,address,address,uint256,uint256,uint256)",
+                       token, signer, guardian, SAFE, *(str(n * 10**18) for n in (50000, 500000, 5000000)))
+    return token_args, bridge_args
 
 
 def plan(rpc, manifest, code, guardian, signer):
@@ -57,11 +66,7 @@ def plan(rpc, manifest, code, guardian, signer):
     for destination in (token, bridge):
         require(rpc("eth_getCode", destination, "latest") == "0x" and destination not in manifest["holders"],
                 "Destination collision")
-    token_args = cast("abi-encode", "f(address,address,uint256,bytes32,uint256,address[],uint256[],bytes32)",
-                      SAFE, guardian, str(manifest["block"]), manifest["blockHash"], manifest["supply"],
-                      array(manifest["holders"]), array(manifest["units"]), manifest["snapshotHash"])
-    bridge_args = cast("abi-encode", "f(address,address,address,address,uint256,uint256,uint256)",
-                       token, signer, guardian, SAFE, *(str(n * 10**18) for n in (50000, 500000, 5000000)))
+    token_args, bridge_args = constructors(manifest, guardian, signer, token)
     gas = []
     for name, args in zip(PINS, [token_args, bridge_args]):
         init = code[name] + args[2:]
