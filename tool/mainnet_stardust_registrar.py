@@ -201,7 +201,7 @@ def sign_fund(key, step):
                "--no-proxy", "--rpc-url", "http://127.0.0.1:0", "--nonce", str(step["nonce"]),
                "--gas-limit", str(step["gas"]), "--gas-price", str(step["maxFeePerGas"]),
                "--priority-gas-price", str(step["maxPriorityFeePerGas"]), "--value", str(RESERVE),
-               TARGET, FUND, terminal=True)
+               TARGET, FUND, terminal=True, attempts=3)
     parsed = json.loads(cast("decode-transaction", "--json", data=raw))
     tx = parsed.get("data", parsed)
     check_fund(step, tx)
@@ -285,6 +285,8 @@ def run(launch, interactive, owners):
     builds = {**base.artifacts(), NAME: build()}
     nodes = [Registrar(launch, create, key if interactive else None, builds, base.Rpc(url))
              for url in batch.ENDPOINTS]
+    for node in nodes:
+        node.args.signing_attempts = 3
     if create.exists():
         result = together(nodes, lambda n: n.finalized(json.loads(create.read_text())))
         require(result, "Pending creation. Never resend")

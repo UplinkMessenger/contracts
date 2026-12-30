@@ -3,11 +3,33 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from subprocess import CompletedProcess
 
 import mainnet_stardust_registrar as reg
 
 
 class RegistrarTest(unittest.TestCase):
+    def test_manual_retry_only_for_local_signing(self):
+        failed = CompletedProcess([], 1, stdout="")
+        ok = CompletedProcess([], 0, stdout="signed")
+        for command in [("mktx",), ("wallet", "sign")]:
+            with patch.object(reg.base.subprocess, "run", side_effect=[failed, failed, ok]) as run:
+                self.assertEqual(reg.cast(*command, "--keystore", "fixture", terminal=True, attempts=3), "signed")
+                self.assertEqual(run.call_count, 3)
+                self.assertTrue(all(call.kwargs["input"] is None for call in run.call_args_list))
+            with patch.object(reg.base.subprocess, "run", return_value=failed) as run:
+                with self.assertRaises(RuntimeError):
+                    reg.cast(*command, "--keystore", "fixture", terminal=True, attempts=3)
+                self.assertEqual(run.call_count, 3)
+            with patch.object(reg.base.subprocess, "run", return_value=ok) as run:
+                reg.cast(*command, "--keystore", "fixture", terminal=True, attempts=3)
+                self.assertEqual(run.call_count, 1)
+        with patch.object(reg.base.subprocess, "run") as run:
+            with self.assertRaises(RuntimeError):
+                reg.cast("send", "--keystore", "fixture", terminal=True, attempts=3)
+            run.assert_not_called()
+
     def test_economic_terms_and_creation(self):
         obj = reg.build()
         self.assertEqual(reg.data_hash(reg.creation(obj)), reg.INPUT_HASH)
