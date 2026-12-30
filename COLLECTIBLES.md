@@ -1,7 +1,11 @@
 # Uplink Collectibles
 
-Monad mainnet (143) is the intended network. Neither the mainnet nor preview contract has a public deployment or an
-independent audit. [UplinkCollectibles.sol](src/UplinkCollectibles.sol) implements ERC-721 aliases, paid checkout,
+The production collection and directory run on Monad mainnet (143). See the
+[username continuity and migration plan](docs/USERNAME_MIGRATION.md) for addresses, offline reconciliation,
+release gates and recovery. Existing wallets keep the same NFTs. The optional batch helper requires a separate
+review before enabling it. It never replaces the directory registrar.
+
+[UplinkCollectibles.sol](src/UplinkCollectibles.sol) implements ERC-721 aliases, paid checkout,
 gifts and direct sales. [UplinkCollectiblesMainnet.sol](src/UplinkCollectiblesMainnet.sol) pins the production
 network and price and adds a separate activation gate. [UplinkNamesMainnet.sol](src/UplinkNamesMainnet.sol)
 extends [UplinkNames.sol](src/UplinkNames.sol) with a single-transaction holder upgrade. A wallet can own
