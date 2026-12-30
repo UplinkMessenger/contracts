@@ -1,0 +1,56 @@
+{
+  "document": "Uplink Stardust sale allocation",
+  "version": 1,
+  "status": "proposal",
+  "authorized": false,
+  "chainId": 143,
+  "sdust": "0x6Dea2DbD05C2d5d535C861dEcc7d3C13263f93FD",
+  "usdc": "0x754704Bc059F8C67012fEd69BC8A327a5aafb603",
+  "bridge": "0x211f5e951216646Ff25Ab48e36A873085b2863EE",
+  "recipientSafe": "0x39fe23cbfab7df7df07940749596dc210bae6d06",
+  "allocation": {
+    "purpose": "New primary sale inventory",
+    "issuedSdust": "50000",
+    "issuedBaseUnits": "50000000000000000000000",
+    "earnedOrLockedBaseUnits": "0",
+    "automaticRefill": false,
+    "authorizedAdditionalBaseUnits": "0"
+  },
+  "futureDailyBudgetProposal": {
+    "authorized": false,
+    "requiresSeparateMonthlySafeApproval": true,
+    "calendarMonthTimezone": "UTC",
+    "calendarMonthSaleIssuanceCeilingSdust": "60000000",
+    "approvalMonth": null,
+    "saleIssuanceSdust": "2000000",
+    "rewardsReservedSdust": "500000",
+    "combinedSdust": "2500000",
+    "carryOver": false,
+    "automaticRefill": false
+  },
+  "sale": {
+    "address": null,
+    "runtimeKeccak256": null,
+    "treasury": "0xBEb2836305Ef8a5D8968200e344C8CC709252A45",
+    "initialWholeSdustPerUsdc": "2000",
+    "rolling24hSdust": "2000000",
+    "dailyLimitBaseUnits": "2000000000000000000000000",
+    "maxPaymentUsdcBaseUnits": "1000000000",
+    "priceNoticeHours": 48,
+    "scheduledReview": "quarterly"
+  },
+  "publicEvidence": {
+    "allocationId": null,
+    "approvalRecord": null,
+    "deploymentTransaction": null,
+    "supplyBeforeBaseUnits": null,
+    "claimTransaction": null,
+    "supplyAfterBaseUnits": null,
+    "depositTransaction": null,
+    "saleBalanceAfterDepositBaseUnits": null,
+    "finalizedBlock": null,
+    "finalizedBlockHash": null,
+    "verificationRecord": null,
+    "activationTransaction": null
+  }
+}
