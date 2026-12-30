@@ -1,0 +1,16 @@
+{
+  "action": "reserve",
+  "tx": "0xb5f08136fe5c7818dd0440a622ea7543fe82286da9238ec7883e068a68922b66",
+  "block": 135374477,
+  "blockHash": "0x11fa72e8eac6f1b80ce89d59365c4bb7337e7fc9466bb846f1f965040619d1bc",
+  "digest": "0xed360afcf6d406f3b26877d03c6d88eccee08a084eda60bd665b559ed80b1b9b",
+  "safeNonce": 10,
+  "timestamp": 1798654900,
+  "paidWei": "20764446000000000",
+  "chainId": 143,
+  "bridge": "0x211f5e951216646ff25ab48e36a873085b2863ee",
+  "proposedDailySdust": 650000,
+  "maxClaimSdust": 50000,
+  "earliestAcceptance": 1799259700,
+  "notes": "Proposal only. Query pendingLimitsAt and dailyMintCap for live terms. A later proposal may supersede this one."
+}

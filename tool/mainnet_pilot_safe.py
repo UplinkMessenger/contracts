@@ -11,12 +11,14 @@ import mainnet_collectibles as base
 import mainnet_safe as multisig
 import mainnet_stardust_sale as sale
 import stardust_pilot as pilot
+import stardust_reserve_plan as reserve
 from mainnet_batch import together
 from mainnet_collectibles import decimal, require
 from stardust_plan import SAFE, TREASURY
 
 PROPOSAL = "0xef32e9730f5690526742b41a0e8401c8d89c2cb67e11318ae597a695c6290e83"
 STEPS = {
+    "reserve": "Propose 650,000 SDUST per day, 50,000 per claim unchanged. Starts 7-day wait. No issuance.",
     "propose": "Start 7-day delay. Max claim unchanged at 50,000 SDUST. Daily refill 500,000 -> 550,000.",
     "accept": "Apply the matured 550,000/day limit. The existing budget will refill gradually.",
     "approve": "Approve ONE 50,000 SDUST allocation to the Safe for this UTC month. No mint here.",
@@ -31,7 +33,12 @@ MAX_FEE_GWEI = 120
 def checked_call(plan):
     require(plan["safe"] == SAFE and plan["value"] == 0 and plan["action"] in STEPS,
             "Expected a direct zero-value pilot action")
-    call = pilot.call(plan["action"], plan["target"], plan["data"], plan["nonce"])
+    if plan["action"] == "reserve":
+        call = reserve.ReserveCall(plan["nonce"])
+        require(plan["target"] == call.target and plan["data"] == "0x" + call.data,
+                "Unexpected reserve proposal")
+    else:
+        call = pilot.call(plan["action"], plan["target"], plan["data"], plan["nonce"])
     require(call.digest == plan["digest"], "Unexpected Safe hash")
     if call.action == "propose":
         require(call.nonce == 5 and call.digest == PROPOSAL, "First proposal changed. Review before signing")
@@ -81,7 +88,12 @@ def owners(args, folder, indices, journal):
 
 def review(action, claim, deposit):
     require(pilot.SALE == sale.TARGET and pilot.SALE_RUNTIME == sale.RUNTIME, "Different sale pins")
-    plan = pilot.prepare(action, sale.TARGET, sale.RUNTIME, claim=claim, deposit=deposit)
+    if action == "reserve":
+        checked = reserve.review()
+        plan = dict(action=action, safe=SAFE, value=0, nonce=checked["nonce"], target=checked["to"],
+                    data=checked["data"], digest=checked["digest"])
+    else:
+        plan = pilot.prepare(action, sale.TARGET, sale.RUNTIME, claim=claim, deposit=deposit)
     c = checked_call(plan)
     return dict(action=action, safe=SAFE, target=c.target, data=plan["data"], nonce=c.nonce,
                 digest=c.digest, value=0)
@@ -106,7 +118,7 @@ def run(options):
             return False
         base.save(path, result)
         print("Verified", action, result["tx"], "block", result["block"], "cost", result["paidWei"], "wei")
-        if action == "propose":
+        if action in ("propose", "reserve"):
             at = result["timestamp"] + pilot.DELAY
             print("Earliest acceptance", time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(at)))
         return True
