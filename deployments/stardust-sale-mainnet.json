@@ -67,6 +67,16 @@
       "safeNonce": 8,
       "timestamp": 1798654295,
       "paidWei": "18076236000000000"
+    },
+    {
+      "action": "activate",
+      "tx": "0xa85f887821bfe18023edee2d300c7a5cc16f84ac00af4816cd51ba66b8232759",
+      "block": 135372914,
+      "blockHash": "0xe311eb4792314bc6bb2618dafdcc69e0cc8e02f7379af46f88bade70cc05405b",
+      "digest": "0x0ef2e245068e9bfa5837a661c5e1680b3cca30d1c5f17d64f882ccf29db41c0e",
+      "safeNonce": 9,
+      "timestamp": 1798654429,
+      "paidWei": "18131214000000000"
     }
   ],
   "claim": {
@@ -84,5 +94,14 @@
     "saleBalanceBaseUnits": "50000000000000000000000",
     "totalSupplyBaseUnits": "148524000000000000000000",
     "pilotRemainingBaseUnits": "50000000000000000000000"
+  },
+  "activationCheck": {
+    "block": 135372973,
+    "blockHash": "0xb233d52dacf12da3cc0e9633da5404b2b3cc410ee4884eebca5844cf7439522c",
+    "availableBaseUnits": "50000000000000000000000",
+    "quoteUsdcBaseUnits": "2500000",
+    "quoteSdustBaseUnits": "5000000000000000000000",
+    "activated": true,
+    "paused": false
   }
 }
